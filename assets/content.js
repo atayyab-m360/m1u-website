@@ -17,6 +17,8 @@ window.M1U = {
     "funded": "Funding Secured",
     "launching": "Launching",
     "registration": "Registration Open",
+    "inprogress": "In Progress",
+    "ongoing": "Ongoing",
     "closed": "Registration Closed",
     "postponed": "Event Postponed",
     "canceled": "Event Canceled",
@@ -36,14 +38,13 @@ window.M1U = {
       "id": "imam-support",
       "name": "Imam Support & Education",
       "relationship": "operated",
-      "status": "registration",
+      "status": "active",
       "featured": true,
-      "summary": "A free online financial literacy workshop for imams, presented by M1U and NAIF.",
-      "detailsReplaceSummary": true,
+      "summary": "M1U provides practical education and support for imams and their families.",
       "details": [
-        "M1U and the North American Imams Fellow (NAIF) are presenting a free online financial literacy workshop for imams. Topics include budgeting, saving, debt management, halal investing, and retirement planning."
+        "M1U’s first training, a financial literacy workshop for imams, was completed on November 5, 2026. The next training covers Conflict Resolution & Mediation."
       ],
-      "eventId": "imam-financial-literacy-2026",
+      "eventId": "imam-training-conflict-resolution-2026",
       "learnMore": "/initiatives/#imam-support",
       "action": null
     },
@@ -191,7 +192,105 @@ window.M1U = {
       "logo": null
     }
   ],
+  "milestones": [
+    {
+      "id": "ms-umrah",
+      "title": "Umrah Initiative",
+      "status": "funded",
+      "text": "First $3,000 sponsorship secured. Travel confirmed for December 2026.",
+      "link": {
+        "label": "See impact",
+        "href": "/impact/#umrah-first-sponsorship"
+      }
+    },
+    {
+      "id": "ms-tanzil",
+      "title": "Tanzil Seminary",
+      "status": "inprogress",
+      "text": "Education support, October through December 2026.",
+      "link": {
+        "label": "See impact",
+        "href": "/impact/#tanzil-seminary-pilot"
+      }
+    },
+    {
+      "id": "ms-imam-education",
+      "title": "Imam Education",
+      "status": "completed",
+      "text": "First financial literacy training successfully completed.",
+      "link": {
+        "label": "See past events",
+        "href": "/events/"
+      }
+    },
+    {
+      "id": "ms-food4thought",
+      "title": "Food4Thought",
+      "status": "ongoing",
+      "text": "Ongoing community food assistance.",
+      "link": {
+        "label": "Visit Food4Thought",
+        "href": "/initiatives/food4thought/"
+      }
+    }
+  ],
   "events": [
+    {
+      "id": "thabaat-dinner-2026",
+      "title": "Thabaat Dinner",
+      "highlight": "First Thabaat dinner",
+      "date": "2026-12-06",
+      "time": null,
+      "location": "Bethesda, Maryland",
+      "description": "The first Thabaat dinner, hosted by M1U in Bethesda, Maryland.",
+      "status": "scheduled",
+      "featured": true,
+      "registration": {
+        "label": "Contact Us to Register",
+        "href": "mailto:abdul@m1u.org?subject=Dinner%20registration%2C%20December%206"
+      },
+      "links": [
+        {
+          "label": "About Thabaat",
+          "href": "/#thabaat"
+        }
+      ],
+      "summary": null,
+      "recap": null,
+      "photos": [],
+      "recording": null,
+      "resources": [],
+      "outcomes": []
+    },
+    {
+      "id": "imam-training-conflict-resolution-2026",
+      "title": "Imam Training",
+      "topic": "Conflict Resolution & Mediation",
+      "highlight": "Conflict Resolution & Mediation",
+      "date": "2026-12-16",
+      "time": null,
+      "speakers": [
+        "Hass Bashir"
+      ],
+      "speakerLabel": "Guest speaker",
+      "presenter": "Part of Imam Support & Education",
+      "description": "An imam training session on conflict resolution and mediation with guest speaker Hass Bashir, part of M1U’s Imam Support & Education program.",
+      "status": "scheduled",
+      "featured": true,
+      "registration": null,
+      "links": [
+        {
+          "label": "Imam Support & Education",
+          "href": "/initiatives/#imam-support"
+        }
+      ],
+      "summary": null,
+      "recap": null,
+      "photos": [],
+      "recording": null,
+      "resources": [],
+      "outcomes": []
+    },
     {
       "id": "imam-financial-literacy-2026",
       "title": "Free Financial Literacy Workshop for Imams",
@@ -204,7 +303,7 @@ window.M1U = {
         "Sami Ahmad"
       ],
       "description": "A free online financial literacy workshop for imams, presented by M1U and the North American Imams Fellow (NAIF). Topics include budgeting, saving, debt management, halal investing, and retirement planning.",
-      "status": "scheduled",
+      "status": "completed",
       "featured": true,
       "registration": {
         "label": "Register Free",

@@ -140,7 +140,9 @@
     if (!e) return null;
     var st = eventStatus(e);
     if (st === 'postponed') return 'postponed';
-    if (st === 'canceled') return datePassed(e) ? 'closed' : 'canceled';
+    if (st === 'canceled') return datePassed(e) ? (e.registration ? 'closed' : null) : 'canceled';
+
+    if (!e.registration) return null;
     if (st === 'scheduled' && !datePassed(e)) return 'open';
     return 'closed';
   }
@@ -160,8 +162,10 @@
     return '<dl class="m-card-meta m-card-event">' +
       metaRow('Date', fmtDate(e.date, true)) +
       metaRow('Time', e.time) +
+      metaRow('Location', e.location) +
+      metaRow('Topic', e.topic) +
       metaRow('Format', e.format) +
-      metaRow('Speakers', (e.speakers || []).join(' and ')) +
+      metaRow(e.speakerLabel || 'Speakers', (e.speakers || []).join(' and ')) +
     '</dl>';
   }
 
@@ -179,7 +183,7 @@
           '<h3>' + esc(item.name) + '</h3>' +
           (full && item.detailsReplaceSummary ? '' : '<p>' + esc(item.summary) + '</p>') +
           (full ? paragraphs(item.details) : '') +
-          eventDetails(item.eventId ? eventById(item.eventId) : null, !full) +
+          eventDetails(item.eventId && eventById(item.eventId) && eventPlacement(eventById(item.eventId)) === 'upcoming' ? eventById(item.eventId) : null, !full) +
         '</div>' +
         actions(learnMore(item.learnMore, item.learnMoreLabel, item.name) +
           (item.action ? (closed ? '' : action(item.action)) : (item.eventId && eventById(item.eventId) ? action(eventButton(eventById(item.eventId))) : ''))) +
@@ -425,7 +429,8 @@
   function eventMeta(e) {
     var st = eventStatus(e);
     return metaRow(st === 'postponed' || st === 'canceled' ? 'Original date' : 'Date', fmtDate(e.date, true)) +
-      metaRow('Time', e.time) + metaRow('Format', e.format) + metaRow('Speakers', (e.speakers || []).join(' and '));
+      metaRow('Time', e.time) + metaRow('Location', e.location) + metaRow('Topic', e.topic) + metaRow('Format', e.format) +
+      metaRow(e.speakerLabel || 'Speakers', (e.speakers || []).join(' and '));
   }
 
   function upcomingCard(e) {
@@ -441,8 +446,14 @@
           (e.description ? '<p>' + esc(e.description) + '</p>' : '') +
           '<dl class="m-card-meta m-card-event">' + eventMeta(e) + '</dl>' +
         '</div>' +
-        actions(action(eventButton(e)) + (hasDetails(e) ? detailsButton(e) : '')) +
+        actions(action(eventButton(e)) + eventLinks(e) + (hasDetails(e) ? detailsButton(e) : '')) +
       '</article>';
+  }
+
+  function eventLinks(e) {
+    return (e.links || []).map(function (l) {
+      return '<a class="m-btn m-btn--secondary" href="' + esc(link(l.href)) + '">' + esc(l.label) + '</a>';
+    }).join('');
   }
 
   function detailsButton(e) {
@@ -525,6 +536,58 @@
         recap + photos + recording + resources + outcomes +
         '<p class="event-back"><a href="' + esc(link('/events/')) + '">← All events</a></p>' +
       '</div></section>';
+  }
+
+  function currentMilestones() {
+    var now = today();
+    return (M.milestones || []).filter(function (m) { return visible(m, true) && (!m.showUntil || m.showUntil >= now); });
+  }
+
+  function highlightEvent(e) {
+    var p = e.date.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    var st = eventStatus(e);
+    var btn = action(eventButton(e));
+    var meta = [];
+    if (e.time) meta.push('<li><span aria-hidden="true">🕐</span>' + esc(e.time) + '</li>');
+    if (e.location) meta.push('<li><span aria-hidden="true">📍</span>' + esc(e.location) + '</li>');
+    if (e.speakers && e.speakers.length) meta.push('<li><span aria-hidden="true">🎤</span>' + esc((e.speakerLabel || 'Speakers') + ': ' + e.speakers.join(' and ')) + '</li>');
+    return '' +
+      '<article class="hl-event" id="hl-' + esc(e.id) + '">' +
+        '<div class="hl-date" aria-hidden="true">' +
+          '<span class="hl-month">' + esc(d.toLocaleDateString('en-US', { month: 'short' })) + '</span>' +
+          '<span class="hl-day">' + d.getDate() + '</span>' +
+          '<span class="hl-wd">' + esc(d.toLocaleDateString('en-US', { weekday: 'short' })) + '</span>' +
+        '</div>' +
+        '<div class="hl-body">' +
+          '<div class="hl-kicker"><span>Upcoming event</span>' + (st !== 'scheduled' ? statusPill(st, null, M.eventStatuses) : pillFor(e, null, null, null, true)) + '</div>' +
+          '<h3>' + esc(e.title) + '</h3>' +
+          '<p class="hl-when">' + esc(fmtDate(e.date, true)) + '</p>' +
+          (e.highlight && e.highlight !== e.title ? '<p class="hl-sub">' + esc(e.highlight) + '</p>' : '') +
+          (meta.length ? '<ul class="hl-meta">' + meta.join('') + '</ul>' : '') +
+          (e.presenter ? '<p class="hl-program">' + esc(e.presenter) + '</p>' : '') +
+          '<div class="hl-actions">' + btn + eventLinks(e) + '</div>' +
+        '</div>' +
+      '</article>';
+  }
+
+  function highlightMilestone(m) {
+    return '' +
+      '<article class="hl-ms hl-ms--' + esc(m.status) + '" id="hl-' + esc(m.id) + '">' +
+        '<div class="hl-ms-top"><h3>' + esc(m.title) + '</h3>' + pillFor(m, m.status, null, null, true) + '</div>' +
+        '<p>' + esc(m.text) + '</p>' +
+        (m.link && m.link.href ? '<a class="hl-ms-link" href="' + esc(link(m.link.href)) + '">' + esc(m.link.label) + ' <span aria-hidden="true">→</span></a>' : '') +
+      '</article>';
+  }
+
+  function renderHighlights(el) {
+    var events = upcomingEvents().filter(function (e) { return e.featured; });
+    var ms = currentMilestones();
+    var section = el.closest('[data-m1u-hide-empty]');
+    if (section) section.hidden = !(events.length || ms.length);
+    el.innerHTML = '' +
+      (events.length ? '<div class="hl-events' + (events.length === 1 ? ' is-single' : '') + '">' + events.map(highlightEvent).join('') + '</div>' : '') +
+      (ms.length ? '<h3 class="hl-subhead" id="hl-ms-title">Recent Milestones &amp; Ongoing Initiatives</h3>' +
+        '<div class="hl-milestones" role="region" aria-labelledby="hl-ms-title" tabindex="0">' + ms.map(highlightMilestone).join('') + '</div>' : '');
   }
 
   function applyRequirements() {
@@ -661,7 +724,7 @@
   var RENDER = {
     nav: renderNav, footer: renderFooter,
     initiatives: renderInitiatives, 'calls-to-action': renderCalls,
-    impact: renderImpact, metrics: renderMetrics, featured: renderFeatured,
+    impact: renderImpact, metrics: renderMetrics, featured: renderFeatured, highlights: renderHighlights,
     'events-upcoming': renderEventsUpcoming, 'events-past': renderEventsPast, 'event-detail': renderEventDetail,
     'f4t-overview': renderF4tOverview, 'f4t-volunteer': renderF4tVolunteer,
     'f4t-events': renderF4tEvents, 'f4t-needs': renderF4tNeeds, 'f4t-results': renderF4tResults
