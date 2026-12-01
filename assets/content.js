@@ -66,9 +66,9 @@ window.M1U = {
       "relationship": "operated",
       "status": "pilot",
       "featured": true,
-      "summary": "The Umrah Initiative is being developed to provide sponsored Umrah opportunities for imams and other community members facing financial constraints.",
+      "summary": "The M1U Umrah Initiative helps provide imams facing financial constraints with the opportunity to perform Umrah.",
       "details": [
-        "An intended first recipient has been identified, pending medical clearance for travel. M1U is developing the eligibility, review, and approval process before opening the initiative more broadly."
+        "Our first sponsorship is confirmed for December 2026, marking an important milestone toward establishing an ongoing Umrah support program."
       ],
       "learnMore": "/initiatives/#umrah-initiative",
       "action": null
@@ -159,6 +159,27 @@ window.M1U = {
         "label": "Visit Darul Uloom New York",
         "href": "https://duny.us/"
       }
+    },
+    {
+      "id": "umrah-first-sponsorship",
+      "org": "Umrah Initiative",
+      "relationship": "operated",
+      "status": "funded",
+      "contribution": "M1U has secured funding and confirmed travel for its first sponsored imam to perform Umrah in December 2026, marking the launch of its Umrah Initiative.",
+      "facts": [
+        {
+          "label": "Sponsorship",
+          "value": "$3,000"
+        },
+        {
+          "label": "Travel",
+          "value": "Confirmed for December 2026"
+        }
+      ],
+      "timeframe": false,
+      "currentStatus": false,
+      "outcomes": null,
+      "image": null
     }
   ],
   "metrics": [],

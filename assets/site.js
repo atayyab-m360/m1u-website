@@ -226,9 +226,11 @@
   }
 
   function impactCard(item) {
-    var rows = metaRow('M1U contribution', item.contribution) +
-               metaRow('Timeframe', item.timeframe) +
-               metaRow('Current status', item.currentStatus || (item.status ? M.statuses[item.status] : null)) +
+
+    var facts = (item.facts || []).map(function (f) { return metaRow(f.label, f.value); }).join('');
+    var rows = metaRow('M1U contribution', item.contribution) + facts +
+               (item.timeframe === false ? '' : metaRow('Timeframe', item.timeframe)) +
+               (item.currentStatus === false ? '' : metaRow('Current status', item.currentStatus || (item.status ? M.statuses[item.status] : null))) +
                metaRow('Results', item.outcomes);
     var name = item.org;
     return '' +
