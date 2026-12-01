@@ -185,7 +185,7 @@
           (full ? paragraphs(item.details) : '') +
           eventDetails(item.eventId && eventById(item.eventId) && eventPlacement(eventById(item.eventId)) === 'upcoming' ? eventById(item.eventId) : null, !full) +
         '</div>' +
-        actions(learnMore(item.learnMore, item.learnMoreLabel, item.name) +
+        actions(learnMore(item.learnMore, item.learnMoreLabel, item.name) + eventLinks(item) +
           (item.action ? (closed ? '' : action(item.action)) : (item.eventId && eventById(item.eventId) ? action(eventButton(eventById(item.eventId))) : ''))) +
       '</article>';
   }
@@ -433,7 +433,7 @@
       metaRow(e.speakerLabel || 'Speakers', (e.speakers || []).join(' and '));
   }
 
-  function upcomingCard(e) {
+  function upcomingCard(e, opts) {
     var st = eventStatus(e);
     return '' +
       '<article class="m-card event-card' + (st === 'scheduled' ? ' is-emphasis' : ' is-notice') + '" id="' + esc(e.id) + '">' +
@@ -446,7 +446,7 @@
           (e.description ? '<p>' + esc(e.description) + '</p>' : '') +
           '<dl class="m-card-meta m-card-event">' + eventMeta(e) + '</dl>' +
         '</div>' +
-        actions(action(eventButton(e)) + eventLinks(e) + (hasDetails(e) ? detailsButton(e) : '')) +
+        actions(action(eventButton(e)) + (opts && opts.inProgram ? '' : eventLinks(e)) + (hasDetails(e) ? detailsButton(e) : '')) +
       '</article>';
   }
 
@@ -492,6 +492,45 @@
   function renderEventsUpcoming(el) { renderEventList(el, upcomingEvents(), false, 'New events are posted here when they are scheduled.'); }
   function renderEventsPast(el) { renderEventList(el, pastEvents(), true); }
 
+  function youTubeId(url) {
+    var m = String(url || '').match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }
+  function recordingBlock(e) {
+    var rec = e.recording; if (!rec || !rec.href) return '';
+    var id = youTubeId(rec.href);
+    if (!id) return externalLink({ label: rec.label || 'Watch the recording', href: rec.href });
+    var watch = '<a class="video-watch" href="' + esc(rec.href) + '" target="_blank" rel="noopener" aria-label="' +
+      esc((rec.label || 'Watch on YouTube') + ': ' + e.title + ' (opens in a new tab)') + '">' + esc(rec.label || 'Watch on YouTube') + '<span class="ext-mark" aria-hidden="true">↗</span></a>';
+    return '<div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" ' +
+      'title="' + esc('Recording: ' + e.title) + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" ' +
+      'allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>' + watch;
+  }
+
+  function sessionCard(e) {
+    return '' +
+      '<article class="m-card session-card" id="session-' + esc(e.id) + '">' +
+        '<div class="session-video">' + recordingBlock(e) + '</div>' +
+        '<div class="session-text">' +
+          '<div class="m-card-top"><span class="m-card-kind">Past training</span>' + (eventStatus(e) === 'completed' ? pillFor(e, 'completed', null, M.eventStatuses, true) : pillFor(e, null, null, null, true)) + '</div>' +
+          '<h3>' + esc(e.title) + '</h3>' +
+          '<p class="event-date"><span aria-hidden="true">📅</span>' + esc(fmtDate(e.date, true)) + '</p>' +
+          (e.summary || e.description ? '<p>' + esc(e.summary || e.description) + '</p>' : '') +
+          (e.speakers && e.speakers.length ? '<p class="session-speakers">' + esc((e.speakerLabel || 'Speakers') + ': ' + e.speakers.join(' and ')) + '</p>' : '') +
+        '</div>' +
+      '</article>';
+  }
+  function renderProgramTrainings(el) {
+    var prog = el.dataset.program;
+    var up = upcomingEvents().filter(function (e) { return e.program === prog; });
+    var past = pastEvents().filter(function (e) { return e.program === prog; });
+    var wrap = el.closest('[data-m1u-group]');
+    if (wrap) wrap.hidden = !(up.length || past.length);
+    el.innerHTML = '' +
+      (up.length ? '<h3 class="trainings-subhead">Upcoming training</h3><div class="card-grid ' + (up.length === 1 ? 'is-single' : 'is-two') + '">' + up.map(function (e) { return upcomingCard(e, { inProgram: true }); }).join('') + '</div>' : '') +
+      (past.length ? '<h3 class="trainings-subhead">Past Training Sessions</h3><div class="session-list">' + past.map(sessionCard).join('') + '</div>' : '');
+  }
+
   function renderEventDetail(el) {
     var id = document.body.getAttribute('data-event-id') || new URLSearchParams(location.search).get('id');
     var e = id ? eventById(id) : null;
@@ -512,7 +551,7 @@
           return '<figure><img src="' + esc(ph.src) + '" alt="' + esc(ph.alt || '') + '" loading="lazy">' + (ph.caption ? '<figcaption>' + esc(ph.caption) + '</figcaption>' : '') + '</figure>';
         }).join('') + '</div></section>' : '';
     var recording = e.recording && e.recording.href
-      ? '<section class="event-section"><h2>Recording</h2>' + externalLink({ label: e.recording.label || 'Watch the recording', href: e.recording.href }) + '</section>' : '';
+      ? '<section class="event-section"><h2>Recording</h2>' + recordingBlock(e) + '</section>' : '';
     var resources = nonEmpty(e.resources)
       ? '<section class="event-section"><h2>Resources</h2><ul class="event-resources">' + e.resources.map(function (r) {
           return '<li><a href="' + esc(r.href) + '" target="_blank" rel="noopener" aria-label="' + esc(r.label) + ' (opens in a new tab)">' + esc(r.label) + '<span class="ext-mark" aria-hidden="true">↗</span></a></li>';
@@ -725,7 +764,7 @@
     nav: renderNav, footer: renderFooter,
     initiatives: renderInitiatives, 'calls-to-action': renderCalls,
     impact: renderImpact, metrics: renderMetrics, featured: renderFeatured, highlights: renderHighlights,
-    'events-upcoming': renderEventsUpcoming, 'events-past': renderEventsPast, 'event-detail': renderEventDetail,
+    'program-trainings': renderProgramTrainings, 'events-upcoming': renderEventsUpcoming, 'events-past': renderEventsPast, 'event-detail': renderEventDetail,
     'f4t-overview': renderF4tOverview, 'f4t-volunteer': renderF4tVolunteer,
     'f4t-events': renderF4tEvents, 'f4t-needs': renderF4tNeeds, 'f4t-results': renderF4tResults
   };

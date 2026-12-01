@@ -45,6 +45,12 @@ window.M1U = {
         "M1U’s first training, a financial literacy workshop for imams, was completed on November 5, 2026. The next training covers Conflict Resolution & Mediation."
       ],
       "eventId": "imam-training-conflict-resolution-2026",
+      "links": [
+        {
+          "label": "Trainings & recordings",
+          "href": "/initiatives/#imam-support-trainings"
+        }
+      ],
       "learnMore": "/initiatives/#imam-support",
       "action": null
     },
@@ -265,6 +271,7 @@ window.M1U = {
     {
       "id": "imam-training-conflict-resolution-2026",
       "title": "Imam Training",
+      "program": "imam-support",
       "topic": "Conflict Resolution & Mediation",
       "highlight": "Conflict Resolution & Mediation",
       "date": "2026-12-16",
@@ -293,7 +300,8 @@ window.M1U = {
     },
     {
       "id": "imam-financial-literacy-2026",
-      "title": "Free Financial Literacy Workshop for Imams",
+      "title": "Grow Your Wealth: Financial Literacy for Imams",
+      "program": "imam-support",
       "date": "2026-11-05",
       "time": "1:30 PM ET",
       "format": "Live on Zoom",
@@ -309,10 +317,13 @@ window.M1U = {
         "label": "Register Free",
         "href": "https://minar360.com/e/cb76dw"
       },
-      "summary": null,
+      "summary": "Our first Imam Support & Education training focused on financial literacy, helping imams better understand financial planning, wealth-building strategies, and long-term financial well-being.",
       "recap": null,
       "photos": [],
-      "recording": null,
+      "recording": {
+        "label": "Watch on YouTube",
+        "href": "https://youtu.be/i2_AXPPLt6s"
+      },
       "resources": [],
       "outcomes": []
     }
