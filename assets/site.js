@@ -107,13 +107,19 @@
 
   function nonEmpty(a) { return !!(a && a.length); }
 
+  function speakerName(sp) { return typeof sp === 'string' ? sp : (sp && sp.name) || ''; }
+  function speakerNames(e) { return (e.speakers || []).map(speakerName).filter(Boolean).join(' and '); }
+  function speakerProfiles(e) { return (e.speakers || []).filter(function (sp) { return sp && typeof sp === 'object' && (sp.title || sp.bio); }); }
+  function hasFlyer(e) { return !!(e.flyer && e.flyer.src); }
+
   function recapVisible(e) {
     return !!(e.recap && nonEmpty(e.recap.text) && visible(e.recap, true) && datePassed(e));
   }
 
   function hasDetails(e) {
     if (eventStatus(e) === 'canceled') return false;
-    return recapVisible(e) || nonEmpty(e.photos) || !!(e.recording && e.recording.href) || nonEmpty(e.resources) || nonEmpty(e.outcomes);
+    return recapVisible(e) || nonEmpty(e.photos) || !!(e.recording && e.recording.href) || nonEmpty(e.resources) || nonEmpty(e.outcomes) ||
+      nonEmpty(e.topics) || nonEmpty(speakerProfiles(e)) || hasFlyer(e);
   }
   function eventUrl(e) { return '/events/' + e.id + '/'; }
   function upcomingEvents() {
@@ -140,11 +146,10 @@
     if (!e) return null;
     var st = eventStatus(e);
     if (st === 'postponed') return 'postponed';
-    if (st === 'canceled') return datePassed(e) ? (e.registration ? 'closed' : null) : 'canceled';
-
+    if (st === 'canceled') return datePassed(e) ? null : 'canceled';
     if (!e.registration) return null;
     if (st === 'scheduled' && !datePassed(e)) return 'open';
-    return 'closed';
+    return null;
   }
   function registrationClosed(item) {
     var s = linkedEventState(item);
@@ -160,12 +165,13 @@
         (e.time ? ' · <span class="nowrap">' + esc(e.time) + '</span>' : '') + '</span></p>';
     }
     return '<dl class="m-card-meta m-card-event">' +
+      metaRow('Next session', e.title) +
       metaRow('Date', fmtDate(e.date, true)) +
       metaRow('Time', e.time) +
       metaRow('Location', e.location) +
       metaRow('Topic', e.topic) +
       metaRow('Format', e.format) +
-      metaRow(e.speakerLabel || 'Speakers', (e.speakers || []).join(' and ')) +
+      metaRow(e.speakerLabel || 'Speakers', speakerNames(e)) +
     '</dl>';
   }
 
@@ -430,7 +436,13 @@
     var st = eventStatus(e);
     return metaRow(st === 'postponed' || st === 'canceled' ? 'Original date' : 'Date', fmtDate(e.date, true)) +
       metaRow('Time', e.time) + metaRow('Location', e.location) + metaRow('Topic', e.topic) + metaRow('Format', e.format) +
-      metaRow(e.speakerLabel || 'Speakers', (e.speakers || []).join(' and '));
+      metaRow('Audience', e.audience) + metaRow(e.speakerLabel || 'Speakers', speakerNames(e));
+  }
+
+  function topicsList(e, heading) {
+    if (!nonEmpty(e.topics)) return '';
+    return '<div class="event-topics"><h4>' + esc(heading) + '</h4><ul>' +
+      e.topics.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>';
   }
 
   function upcomingCard(e, opts) {
@@ -445,6 +457,7 @@
           (e.statusNote && st !== 'scheduled' ? '<p class="event-status-note">' + esc(e.statusNote) + '</p>' : '') +
           (e.description ? '<p>' + esc(e.description) + '</p>' : '') +
           '<dl class="m-card-meta m-card-event">' + eventMeta(e) + '</dl>' +
+          topicsList(e, 'Topics') +
         '</div>' +
         actions(action(eventButton(e)) + (opts && opts.inProgram ? '' : eventLinks(e)) + (hasDetails(e) ? detailsButton(e) : '')) +
       '</article>';
@@ -456,8 +469,9 @@
     }).join('');
   }
 
-  function detailsButton(e) {
-    return '<a class="m-btn m-btn--secondary" href="' + esc(eventUrl(e)) + '" aria-label="View Event Details: ' + esc(e.title) + '">View Event Details</a>';
+  function detailsButton(e, label) {
+    label = label || 'View Event Details';
+    return '<a class="m-btn m-btn--secondary" href="' + esc(eventUrl(e)) + '" aria-label="' + esc(label + ': ' + e.title) + '">' + esc(label) + '</a>';
   }
 
   function autoMovedNote() { return ''; }
@@ -508,15 +522,17 @@
   }
 
   function sessionCard(e) {
+    var video = recordingBlock(e);
     return '' +
-      '<article class="m-card session-card" id="session-' + esc(e.id) + '">' +
-        '<div class="session-video">' + recordingBlock(e) + '</div>' +
+      '<article class="m-card session-card' + (video ? '' : ' is-text') + '" id="session-' + esc(e.id) + '">' +
+        (video ? '<div class="session-video">' + video + '</div>' : '') +
         '<div class="session-text">' +
           '<div class="m-card-top"><span class="m-card-kind">Past training</span>' + (eventStatus(e) === 'completed' ? pillFor(e, 'completed', null, M.eventStatuses, true) : pillFor(e, null, null, null, true)) + '</div>' +
           '<h3>' + esc(e.title) + '</h3>' +
           '<p class="event-date"><span aria-hidden="true">📅</span>' + esc(fmtDate(e.date, true)) + '</p>' +
           (e.summary || e.description ? '<p>' + esc(e.summary || e.description) + '</p>' : '') +
-          (e.speakers && e.speakers.length ? '<p class="session-speakers">' + esc((e.speakerLabel || 'Speakers') + ': ' + e.speakers.join(' and ')) + '</p>' : '') +
+          (speakerNames(e) ? '<p class="session-speakers">' + esc((e.speakerLabel || 'Speakers') + ': ' + speakerNames(e)) + '</p>' : '') +
+          (!video && hasDetails(e) ? '<div class="session-actions">' + detailsButton(e) + '</div>' : '') +
         '</div>' +
       '</article>';
   }
@@ -559,6 +575,23 @@
     var outcomes = nonEmpty(e.outcomes)
       ? '<section class="event-section"><h2>Outcomes</h2><ul class="event-outcome-list">' + e.outcomes.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul></section>' : '';
     var btn = action(eventButton(e));
+    var about = (place === 'past' && e.useSummaryAfterEvent && e.summary) ? e.summary : e.description;
+    var topics = nonEmpty(e.topics)
+      ? '<section class="event-section"><h2>What this training covers</h2><ul class="event-topic-list">' +
+          e.topics.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></section>' : '';
+    var speakers = nonEmpty(speakerProfiles(e))
+      ? '<section class="event-section"><h2>About the speaker' + (speakerProfiles(e).length > 1 ? 's' : '') + '</h2>' +
+          speakerProfiles(e).map(function (sp) {
+            return '<div class="event-speaker"><h3>' + esc(sp.name) + '</h3>' + (sp.title ? '<p class="event-speaker-title">' + esc(sp.title) + '</p>' : '') +
+              (sp.bio ? '<p>' + esc(sp.bio) + '</p>' : '') + '</div>';
+          }).join('') + '</section>' : '';
+    var flyer = hasFlyer(e)
+      ? '<aside class="event-flyer" aria-labelledby="event-flyer-title"><h2 id="event-flyer-title">Event Flyer</h2>' +
+          (place === 'past' ? '<p class="event-flyer-past">' + statusPill('past', 'Past event') + '<span>This flyer promoted the session on ' + esc(fmtDate(e.date, true)) + '.</span></p>' : '') +
+          '<a class="event-flyer-link" href="' + esc(e.flyer.src) + '" target="_blank" rel="noopener" aria-label="Open the full-size flyer (opens in a new tab)">' +
+            '<img src="' + esc(e.flyer.src) + '" alt="' + esc(e.flyer.alt || '') + '" loading="lazy"></a>' +
+          '<a class="event-flyer-open" href="' + esc(e.flyer.src) + '" target="_blank" rel="noopener">Open full-size flyer<span class="ext-mark" aria-hidden="true">↗</span></a>' +
+        '</aside>' : '';
     el.innerHTML = '' +
       '<header class="page-head"><div class="container">' +
         '<nav class="page-crumb" aria-label="Breadcrumb"><a href="' + esc(link('/')) + '">Home</a> <span aria-hidden="true">/</span> <a href="' + esc(link('/events/')) + '">Events</a></nav>' +
@@ -566,13 +599,16 @@
         '<h1>' + esc(e.title) + '</h1>' +
         (e.presenter ? '<p>' + esc(e.presenter) + '</p>' : '') +
       '</div></header>' +
-      '<section class="section initiatives-area"><div class="container event-detail">' +
+      '<section class="section initiatives-area"><div class="container event-detail' + (flyer ? ' has-flyer' : '') + '">' +
+        (flyer ? '<div class="event-detail-main">' : '') +
         '<div class="event-detail-top">' + badge +
           (e.statusNote && st !== 'scheduled' && st !== 'completed' ? '<p class="event-status-note">' + esc(e.statusNote) + '</p>' : '') + '</div>' +
         '<dl class="m-card-meta m-card-event event-detail-meta">' + eventMeta(e) + '</dl>' +
         (btn ? '<div class="event-detail-action">' + btn + '</div>' : '') +
-        (e.description ? '<section class="event-section"><h2>About this event</h2><p>' + esc(e.description) + '</p></section>' : '') +
+        (about ? '<section class="event-section"><h2>About this event</h2><p>' + esc(about) + '</p></section>' : '') +
+        topics + speakers +
         recap + photos + recording + resources + outcomes +
+        (flyer ? '</div>' + flyer : '') +
         '<p class="event-back"><a href="' + esc(link('/events/')) + '">← All events</a></p>' +
       '</div></section>';
   }
@@ -589,7 +625,8 @@
     var meta = [];
     if (e.time) meta.push('<li><span aria-hidden="true">🕐</span>' + esc(e.time) + '</li>');
     if (e.location) meta.push('<li><span aria-hidden="true">📍</span>' + esc(e.location) + '</li>');
-    if (e.speakers && e.speakers.length) meta.push('<li><span aria-hidden="true">🎤</span>' + esc((e.speakerLabel || 'Speakers') + ': ' + e.speakers.join(' and ')) + '</li>');
+    if (e.format) meta.push('<li><span aria-hidden="true">💻</span>' + esc(e.format) + '</li>');
+    if (speakerNames(e)) meta.push('<li><span aria-hidden="true">🎤</span>' + esc((e.speakerLabel || 'Speakers') + ': ' + speakerNames(e)) + '</li>');
     return '' +
       '<article class="hl-event" id="hl-' + esc(e.id) + '">' +
         '<div class="hl-date" aria-hidden="true">' +
@@ -604,7 +641,7 @@
           (e.highlight && e.highlight !== e.title ? '<p class="hl-sub">' + esc(e.highlight) + '</p>' : '') +
           (meta.length ? '<ul class="hl-meta">' + meta.join('') + '</ul>' : '') +
           (e.presenter ? '<p class="hl-program">' + esc(e.presenter) + '</p>' : '') +
-          '<div class="hl-actions">' + btn + eventLinks(e) + '</div>' +
+          '<div class="hl-actions">' + btn + (hasDetails(e) ? detailsButton(e, 'Event Details') : eventLinks(e)) + '</div>' +
         '</div>' +
       '</article>';
   }

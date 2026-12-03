@@ -42,7 +42,7 @@ window.M1U = {
       "featured": true,
       "summary": "M1U provides practical education and support for imams and their families.",
       "details": [
-        "M1U’s first training, a financial literacy workshop for imams, was completed on November 5, 2026. The next training covers Conflict Resolution & Mediation."
+        "M1U’s first training, a financial literacy workshop for imams, was completed on November 5, 2026."
       ],
       "eventId": "imam-training-conflict-resolution-2026",
       "links": [
@@ -270,28 +270,46 @@ window.M1U = {
     },
     {
       "id": "imam-training-conflict-resolution-2026",
-      "title": "Imam Training",
+      "title": "Conflict Resolution & Mediation",
       "program": "imam-support",
-      "topic": "Conflict Resolution & Mediation",
-      "highlight": "Conflict Resolution & Mediation",
+      "highlight": "Practical training for imams, nonprofit leaders, and community leaders",
       "date": "2026-12-16",
-      "time": null,
+      "time": "1:30 to 3:00 PM EST",
+      "format": "Live on Zoom",
+      "audience": "Imams, nonprofit leaders, and community leaders",
+      "presenter": "Presented by M1U and NAIF",
+      "speakerLabel": "Speaker",
       "speakers": [
-        "Hass Bashir"
+        {
+          "name": "Hass Bashir, Esq.",
+          "title": "Managing Member, Mir & Bashir LLC",
+          "bio": "Hass Bashir has over 16 years of legal experience and is a Maryland court-appointed mediator with extensive experience advising masajid and Islamic institutions."
+        }
       ],
-      "speakerLabel": "Guest speaker",
-      "presenter": "Part of Imam Support & Education",
-      "description": "An imam training session on conflict resolution and mediation with guest speaker Hass Bashir, part of M1U’s Imam Support & Education program.",
+      "description": "Strong leadership isn't about avoiding conflict. It's about knowing how to resolve it. Join M1U and NAIF for practical training on managing disagreements, resolving disputes constructively, and strengthening community leadership.",
+      "topics": [
+        "Managing disagreements between imams, boards, and congregants.",
+        "Mediation, de-escalation, and difficult conversations.",
+        "Preventing disputes through stronger governance and clear policies, including recognizing when legal guidance is needed."
+      ],
       "status": "scheduled",
       "featured": true,
-      "registration": null,
+      "registration": {
+        "label": "Register Now",
+        "href": "https://minar360.com/e/ckfm6f"
+      },
       "links": [
         {
           "label": "Imam Support & Education",
           "href": "/initiatives/#imam-support"
         }
       ],
-      "summary": null,
+      "flyer": {
+        "src": "/images/events/imam-training-conflict-resolution-2026/flyer.jpg",
+        "alt": "Flyer for Conflict Resolution & Mediation, Wednesday, December 16, 2026. All flyer details are listed on this page."
+      },
+      "summary": "A leadership training for imams, nonprofit leaders, and community leaders, presented by M1U and NAIF with speaker Hass Bashir, Esq. Topics included managing disagreements between imams, boards, and congregants; mediation, de-escalation, and difficult conversations; and preventing disputes through stronger governance and clear policies.",
+      "useSummaryAfterEvent": true,
       "recap": null,
       "photos": [],
       "recording": null,

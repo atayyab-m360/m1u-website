@@ -156,6 +156,8 @@ nav.site-nav {
 .session-list { display: flex; flex-direction: column; gap: 18px; }
 
 .m-card.session-card { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.m-card.session-card.is-text { grid-template-columns: minmax(0, 1fr); }
+.session-actions { margin-top: 16px; }
 .session-text h3 { margin-bottom: 6px; }
 .session-speakers { font-size: 13.5px; color: var(--charcoal) !important; margin-top: 8px; }
 
@@ -177,6 +179,23 @@ nav.site-nav {
 .event-resources a { color: var(--charcoal); font-weight: 600; }
 .event-back { margin-top: 40px; font-size: 14px; }
 .event-back a { color: var(--charcoal); font-weight: 600; text-decoration: none; border-bottom: 1.5px solid var(--gold); }
+
+.event-topics { margin-top: 16px; }
+.event-topics h4 { font-size: 11px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.event-topics ul, .event-topic-list { padding-left: 18px; display: grid; gap: 6px; }
+.event-topics li { font-size: 13.5px; color: var(--charcoal); line-height: 1.55; }
+.event-topic-list li { font-size: 15.5px; color: var(--text); line-height: 1.7; }
+.event-speaker h3 { font-family: 'Playfair Display', serif; font-size: 19px; font-weight: 700; color: var(--charcoal); }
+.event-speaker-title { font-size: 12px !important; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--gold-text) !important; margin: 4px 0 10px; }
+.event-detail.has-flyer { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; align-items: start; }
+.event-detail.has-flyer .event-back { grid-column: 1 / -1; margin-top: 8px; }
+.event-flyer { position: sticky; top: 96px; }
+.event-flyer h2 { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 700; color: var(--charcoal); margin-bottom: 12px; }
+.event-flyer-past { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; }
+.event-flyer-link { display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0,0,0,0.12); }
+.event-flyer-link img { display: block; width: 100%; height: auto; }
+.event-flyer-open { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13.5px; font-weight: 700; color: var(--charcoal); text-decoration: none; border-bottom: 1.5px solid var(--gold); padding-bottom: 1px; }
+.status--past { background: var(--off-white); color: var(--muted); border-color: var(--border); }
 
 .highlights { background: #FBF6E8; border-bottom: 1px solid #EADFC2; padding: 40px 48px 44px; }
 .hl-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px 32px; flex-wrap: wrap; margin-bottom: 22px; }
@@ -952,6 +971,8 @@ footer.site-footer { background: var(--white); border-top: 1px solid var(--borde
   .process li:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
   .page-intro { grid-template-columns: 1fr; gap: 28px; }
   .m-card.session-card { grid-template-columns: 1fr; gap: 18px; }
+  .event-detail.has-flyer { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .event-flyer { position: static; margin-top: 36px; max-width: 420px; }
   .f4t-intro { grid-template-columns: 1fr; gap: 28px; }
 }
 
