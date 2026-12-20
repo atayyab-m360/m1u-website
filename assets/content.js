@@ -10,7 +10,8 @@ window.M1U = {
     "minar360": "https://minar360.com",
     "logo": "/images/m1u-logo.png",
     "logoFallback": "https://i.imgur.com/jmEujuY.png",
-    "donateUrl": null
+    "donateUrl": null,
+    "adminUrl": "https://m1u-cms-admin.vercel.app/admin"
   },
   "statuses": {
     "active": "Active",

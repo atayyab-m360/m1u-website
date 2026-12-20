@@ -510,8 +510,21 @@
     var m = String(url || '').match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/);
     return m ? m[1] : null;
   }
+  // Training videos uploaded through the CMS play in the browser's own player.
+  function videoBlock(e, rec) {
+    var cross = !!rec.captions && /^https?:/.test(rec.captions) && rec.captions.indexOf(location.origin + '/') !== 0;
+    return '<div class="video-frame"><video controls preload="metadata" playsinline' +
+      (rec.poster ? ' poster="' + esc(rec.poster) + '"' : '') + (cross ? ' crossorigin="anonymous"' : '') +
+      ' aria-label="' + esc('Recording: ' + e.title) + '">' +
+      '<source src="' + esc(rec.href) + '" type="video/mp4">' +
+      (rec.captions ? '<track kind="captions" src="' + esc(rec.captions) + '" srclang="en" label="English" default>' : '') +
+      '<p>This browser cannot play the video. <a href="' + esc(rec.href) + '">Download the recording</a>.</p>' +
+      '</video></div>';
+  }
+
   function recordingBlock(e) {
     var rec = e.recording; if (!rec || !rec.href) return '';
+    if (rec.type === 'video') return videoBlock(e, rec);
     var id = youTubeId(rec.href);
     if (!id) return externalLink({ label: rec.label || 'Watch the recording', href: rec.href });
     var watch = '<a class="video-watch" href="' + esc(rec.href) + '" target="_blank" rel="noopener" aria-label="' +
@@ -791,7 +804,8 @@
           'If you would like to support our work, please <a href="mailto:' + esc(S.email) + '">contact us directly</a> and a member of our team will follow up.' +
         '</div>' +
         '<div class="footer-bottom">' +
-          '<p>© ' + new Date().getFullYear() + ' M1U Foundation Inc. All Rights Reserved.</p>' +
+          '<p>© ' + new Date().getFullYear() + ' M1U Foundation Inc. All Rights Reserved.' +
+            (S.adminUrl ? '<span class="f-admin"><span aria-hidden="true"> · </span><a href="' + esc(S.adminUrl) + '" rel="nofollow">Admin sign in</a></span>' : '') + '</p>' +
           '<p class="f-powered">Community platform by <strong>Minar360</strong></p>' +
         '</div>' +
       '</footer>';
