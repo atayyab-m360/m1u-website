@@ -1,0 +1,309 @@
+// Builds m1u.org: every file in this repository exactly as it is, plus the events
+// published in the M1U CMS. Run by Vercel (see vercel.json): node build.mjs
+//
+// Environment (Vercel project m1u-website):
+//   CMS_URL      Config  address of the CMS admin, for example https://m1u-cms-admin.vercel.app
+//   CMS_API_KEY  Secret  API key of the CMS "Website builder (read-only robot)" account
+//
+// Safety rules:
+// - Hand-maintained files are copied byte for byte. assets/content.js keeps every byte and
+//   only gains CMS events appended at the end; events/manifest.json only gains CMS pages.
+// - A CMS event can never replace a hand-maintained event or page.
+// - Any problem stops the build. Vercel then keeps serving the previous deployment.
+
+import { createHash } from 'node:crypto'
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import vm from 'node:vm'
+
+const ROOT = path.dirname(new URL(import.meta.url).pathname)
+const DIST = path.resolve(ROOT, process.env.OUT_DIR || 'dist')
+const CMS_URL = (process.env.CMS_URL || '').trim().replace(/\/$/, '')
+const CMS_API_KEY = (process.env.CMS_API_KEY || '').trim()
+
+// Files and folders used only to build the site. Everything else is published as it is.
+const BUILD_ONLY = new Set(['.git', '.github', '.vercel', 'node_modules', 'dist', '_build', 'tests', 'build.mjs', 'vercel.json', 'package.json', '.gitignore'])
+
+// Same rules as the CMS (admin/src/lib/youtube.ts and admin/src/lib/eventLinks.ts).
+const YOUTUBE_URL =
+  /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/)|www\.youtube-nocookie\.com\/embed\/|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#][^\s]*)?$/
+const isSafeEventLink = (value) => {
+  if (typeof value !== 'string') return false
+  const v = value.trim()
+  if (!v || /\s/.test(v)) return false
+  let u
+  try {
+    u = new URL(v)
+  } catch {
+    return false
+  }
+  if (u.protocol === 'https:') return Boolean(u.hostname) && u.hostname.includes('.') && !u.username && !u.password
+  if (u.protocol === 'mailto:') return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(decodeURIComponent(u.pathname))
+  return false
+}
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+const fail = (msg) => {
+  console.error(`BUILD FAILED: ${msg}\nNothing was changed on the website; the previous deployment stays live.`)
+  process.exit(1)
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const sha = (buf) => createHash('sha256').update(buf).digest('hex')
+const isoDay = (v) => {
+  if (!v) return null
+  const d = new Date(v)
+  return Number.isNaN(d.getTime())
+    ? null
+    : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+}
+const cropParam = (c) => {
+  if (!c || typeof c !== 'object') return ''
+  const v = [c.x, c.y, c.w, c.h]
+  if (!v.every((n) => typeof n === 'number' && Number.isFinite(n))) return ''
+  return v.map((n) => Math.round(n * 1000) / 1000).join(',')
+}
+const idOf = (v) => (v && typeof v === 'object' ? v.id : v)
+const present = (v) => v !== undefined && v !== null && v !== ''
+
+// Network requests retry twice (the database may be waking up) and time out after 60 seconds.
+async function request(url, opts = {}) {
+  let last
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(60_000) })
+      if (res.status < 500) return res
+      last = `HTTP ${res.status}`
+    } catch (err) {
+      last = err.message
+    }
+    if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 3000))
+  }
+  fail(`${url.split('?')[0]} could not be reached (${last})`)
+}
+const auth = { Authorization: `users API-Key ${CMS_API_KEY}` }
+async function cmsJson(pathAndQuery) {
+  const res = await request(`${CMS_URL}${pathAndQuery}`, { headers: auth })
+  if (!res.ok) fail(`The CMS returned HTTP ${res.status} for ${pathAndQuery.split('?')[0]}${res.status === 401 || res.status === 403 ? ' (check CMS_API_KEY)' : ''}`)
+  return res.json()
+}
+// A public file exists if its first byte can be downloaded.
+async function publicFileExists(url) {
+  try {
+    const res = await fetch(url, { headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(30_000) })
+    await res.arrayBuffer()
+    return res.status === 206 || res.status === 200
+  } catch {
+    return false
+  }
+}
+async function save(rel, data) {
+  const file = path.join(DIST, rel)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, data)
+}
+async function listFiles(dir, rel = '') {
+  const out = []
+  for (const ent of await readdir(dir, { withFileTypes: true })) {
+    if (!rel && BUILD_ONLY.has(ent.name)) continue
+    const r = rel ? `${rel}/${ent.name}` : ent.name
+    if (ent.isDirectory()) out.push(...(await listFiles(path.join(dir, ent.name), r)))
+    else if (ent.isFile()) out.push(r)
+  }
+  return out
+}
+
+if (!CMS_URL) fail('CMS_URL is not set')
+if (!/^https:\/\//.test(CMS_URL) && !/^http:\/\/(127\.0\.0\.1|localhost)(:|$)/.test(CMS_URL)) fail('CMS_URL must start with https://')
+if (!CMS_API_KEY) fail('CMS_API_KEY is not set')
+
+// 1. The website as it is in this repository.
+await rm(DIST, { recursive: true, force: true })
+const files = await listFiles(ROOT)
+for (const f of files) {
+  await mkdir(path.dirname(path.join(DIST, f)), { recursive: true })
+  await copyFile(path.join(ROOT, f), path.join(DIST, f))
+}
+const contentJs = await readFile(path.join(ROOT, 'assets/content.js'), 'utf8')
+const sandbox = { window: {} }
+vm.runInNewContext(contentJs, sandbox)
+const M = sandbox.window.M1U
+if (!M || !Array.isArray(M.events) || !M.site) fail('assets/content.js did not define window.M1U with site and events')
+const SITE_URL = String(M.site.url || '').replace(/\/$/, '')
+if (!/^https:\/\//.test(SITE_URL)) fail('site.url in assets/content.js is not an https address')
+const handIds = new Set(M.events.map((e) => e.id))
+const handManifest = JSON.parse(await readFile(path.join(ROOT, 'events/manifest.json'), 'utf8'))
+const handPages = handManifest.pages || []
+const pageTemplate = await readFile(path.join(ROOT, '_build/event-page.html'), 'utf8')
+const isTaken = (slug) =>
+  handIds.has(slug) || handPages.includes(`/events/${slug}/`) || files.some((f) => f.startsWith(`events/${slug}/`) || f.startsWith(`images/cms/${slug}/`))
+console.log(`Website: ${files.length} files copied unchanged, ${handIds.size} hand-maintained event(s), ${handPages.length} event page(s)`)
+
+// 2. Published events from the CMS.
+const query = new URLSearchParams({ 'where[_status][equals]': 'published', depth: '0', limit: '500', draft: 'false', trash: 'false', sort: 'date' })
+const list = await cmsJson(`/api/events?${query}`)
+const docs = (list.docs || []).filter((d) => d._status === 'published' && !d.deletedAt)
+if (typeof list.totalDocs === 'number' && list.totalDocs > (list.docs || []).length) fail(`The CMS has ${list.totalDocs} published events; this build reads at most 500`)
+console.log(`CMS: ${docs.length} published event(s) from ${CMS_URL}`)
+
+const cmsEvents = []
+const report = []
+const seen = new Set()
+let photoCount = 0
+for (const doc of docs) {
+  if (!SLUG.test(doc.slug || '')) fail(`CMS event ${doc.id} has an invalid page address`)
+  if (seen.has(doc.slug)) fail(`Two CMS events use the page address /events/${doc.slug}/`)
+  seen.add(doc.slug)
+  if (isTaken(doc.slug)) fail(`CMS event "${doc.title}" uses the page address /events/${doc.slug}/, which belongs to the website itself`)
+  const date = isoDay(doc.date)
+  if (!date) fail(`CMS event "${doc.title}" has no valid date`)
+
+  const photos = []
+  let cover = null
+  for (const p of doc.photos || []) {
+    const mediaId = idOf(p?.image)
+    if (!present(mediaId)) {
+      console.warn(`WARNING: skipped a missing photo in "${doc.title}"`)
+      continue
+    }
+    if (!String(p.alt || '').trim()) fail(`A photo in "${doc.title}" has no alt text`)
+    const crop = cropParam(p.crop)
+    const out = {}
+    let gone = false
+    for (const size of ['card', 'large']) {
+      const q = new URLSearchParams({ size })
+      if (crop) q.set('crop', crop)
+      const res = await request(`${CMS_URL}/api/photo-render/${encodeURIComponent(mediaId)}?${q}`, { headers: auth })
+      if (res.status === 404) {
+        gone = true
+        break
+      }
+      if (!res.ok) fail(`Photo ${mediaId} in "${doc.title}" could not be prepared (HTTP ${res.status})`)
+      const rel = `images/cms/${doc.slug}/${photos.length + 1}-${mediaId}-${size}.jpg`
+      await save(rel, Buffer.from(await res.arrayBuffer()))
+      out[size] = `/${rel}`
+    }
+    if (gone) {
+      console.warn(`WARNING: skipped photo ${mediaId} in "${doc.title}" because it was permanently deleted`)
+      continue
+    }
+    photos.push({ src: out.card, alt: p.alt, caption: p.caption || '' })
+    if (p.isCover) cover = { src: out.large, alt: p.alt }
+    photoCount++
+  }
+
+  let recording = null
+  const yt = typeof doc.recording?.youtubeUrl === 'string' ? doc.recording.youtubeUrl.trim() : ''
+  if (yt && YOUTUBE_URL.test(yt)) recording = { label: (doc.recording?.label || '').trim() || 'Watch on YouTube', href: yt }
+  else if (yt) console.warn(`WARNING: left out the recording of "${doc.title}" because it is not a YouTube video address`)
+  const videoId = idOf(doc.recording?.video)
+  if (present(videoId)) {
+    recording = null
+    const vres = await request(`${CMS_URL}/api/videos/${encodeURIComponent(videoId)}?depth=0`, { headers: auth })
+    const v = vres.ok ? await vres.json() : null
+    const base = typeof v?.publicBase === 'string' ? v.publicBase : null
+    const href = base ? `${base}/video.mp4` : null
+    if (!href || !(await publicFileExists(href))) {
+      console.warn(`WARNING: left out the video of "${doc.title}" because its public copy was not found`)
+    } else {
+      let poster = null
+      const posterId = idOf(doc.recording?.poster)
+      if (present(posterId)) {
+        const pres = await request(`${CMS_URL}/api/photo-render/${encodeURIComponent(posterId)}?size=large`, { headers: auth })
+        if (pres.ok) {
+          const rel = `images/cms/${doc.slug}/poster-${posterId}.jpg`
+          await save(rel, Buffer.from(await pres.arrayBuffer()))
+          poster = `/${rel}`
+        } else console.warn(`WARNING: left out the poster of "${doc.title}" (HTTP ${pres.status})`)
+      }
+      let captions = null
+      if (String(doc.recording?.captions || '').trim()) {
+        const cUrl = `${base}/captions-${doc.slug}.vtt`
+        if (await publicFileExists(cUrl)) captions = cUrl
+        else console.warn(`WARNING: left out the captions of "${doc.title}" because the public captions file was not found`)
+      }
+      recording = { type: 'video', label: 'Recording', href, poster, captions }
+    }
+  }
+
+  let registration = null
+  const reg = typeof doc.registration?.url === 'string' ? doc.registration.url.trim() : ''
+  if (reg && isSafeEventLink(reg)) registration = { label: (doc.registration?.label || '').trim() || 'Register Now', href: reg }
+  else if (reg) console.warn(`WARNING: left out the registration link of "${doc.title}" because it is not an https or mailto: address`)
+
+  cmsEvents.push({
+    id: doc.slug,
+    title: doc.title,
+    highlight: null,
+    date,
+    time: doc.time || null,
+    location: doc.location || null,
+    description: doc.description || null,
+    status: doc.eventStatus || 'scheduled',
+    format: String(doc.format || '').trim() || null,
+    program: doc.program || null,
+    speakers: (doc.speakers || []).map((p) => String(p?.name || '').trim()).filter(Boolean),
+    featured: false,
+    registration,
+    links: [],
+    summary: String(doc.summary || '').trim() || null,
+    recap: null,
+    photos,
+    recording,
+    resources: [],
+    outcomes: [],
+    source: 'cms',
+  })
+  report.push({ id: doc.id, slug: doc.slug, version: doc.updatedAt, photos: photos.length, recording: recording ? recording.type || 'youtube' : null })
+
+  const url = `${SITE_URL}/events/${doc.slug}/`
+  let desc = String(doc.description || doc.summary || `${doc.title}, ${date}`).replace(/\s+/g, ' ').trim()
+  if (desc.length > 160) desc = desc.slice(0, 159).replace(/\s+\S*$/, '') + '…'
+  const imageTags = cover
+    ? `\n<meta property="og:image" content="${esc(SITE_URL + cover.src)}">` +
+      `\n<meta property="og:image:alt" content="${esc(cover.alt)}">` +
+      `\n<meta name="twitter:image" content="${esc(SITE_URL + cover.src)}">` +
+      `\n<meta name="twitter:image:alt" content="${esc(cover.alt)}">`
+    : ''
+  const values = { TITLE: esc(doc.title), DESCRIPTION: esc(desc), URL: esc(url), ID: esc(doc.slug), IMAGE_TAGS: imageTags, TWITTER_CARD: cover ? 'summary_large_image' : 'summary' }
+  const page = pageTemplate.replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => (k in values ? values[k] : fail(`Unknown placeholder ${m} in _build/event-page.html`)))
+  await save(`events/${doc.slug}/index.html`, page)
+}
+
+// 3. Add CMS events after the hand-maintained ones. With no CMS events both files stay identical.
+if (cmsEvents.length) {
+  const data = JSON.stringify(cmsEvents, null, 2).replace(/</g, '\\u003c')
+  await save('assets/content.js', `${contentJs}${contentJs.endsWith('\n') ? '' : '\n'}\n// Events published in the M1U CMS, added by build.mjs.\nwindow.M1U.events = window.M1U.events.concat(${data});\n`)
+  await save('events/manifest.json', JSON.stringify({ ...handManifest, pages: [...handPages, ...cmsEvents.map((e) => `/events/${e.id}/`)] }, null, 2) + '\n')
+}
+
+// 4. Check the result before Vercel publishes it.
+for (const f of files) {
+  const [a, b] = await Promise.all([readFile(path.join(ROOT, f)), readFile(path.join(DIST, f))])
+  if (f === 'assets/content.js' || f === 'events/manifest.json') continue
+  if (sha(a) !== sha(b)) fail(`${f} changed during the build`)
+}
+const built = await readFile(path.join(DIST, 'assets/content.js'), 'utf8')
+if (!built.startsWith(contentJs)) fail('assets/content.js lost hand-maintained content')
+const check = { window: {} }
+vm.runInNewContext(built, check)
+const ids = check.window.M1U.events.map((e) => e.id)
+for (const id of handIds) if (!ids.includes(id)) fail(`Hand-maintained event ${id} is missing`)
+if (ids.length !== handIds.size + cmsEvents.length) fail('The number of events does not add up')
+const pages = JSON.parse(await readFile(path.join(DIST, 'events/manifest.json'), 'utf8')).pages
+for (const pg of handPages) if (!pages.includes(pg)) fail(`Event page ${pg} is missing`)
+
+await save(
+  'build-manifest.json',
+  JSON.stringify(
+    {
+      builtAt: new Date().toISOString(),
+      commit: process.env.VERCEL_GIT_COMMIT_SHA || null,
+      environment: process.env.VERCEL_ENV || 'local',
+      handMaintainedEvents: [...handIds],
+      events: report,
+    },
+    null,
+    2,
+  ) + '\n',
+)
+console.log(`Built ${files.length} website file(s) + ${cmsEvents.length} CMS event page(s) with ${photoCount} photo(s) into ${path.relative(ROOT, DIST)}/`)
