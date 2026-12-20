@@ -148,6 +148,7 @@ nav.site-nav {
 
 .video-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #111; }
 .video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-frame video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
 .video-watch { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13.5px; font-weight: 700; color: var(--charcoal); text-decoration: none; border-bottom: 1.5px solid var(--gold); padding-bottom: 1px; }
 .video-watch:hover { color: var(--gold-text); }
 
@@ -736,6 +737,9 @@ footer.site-footer { background: var(--white); border-top: 1px solid var(--borde
 .footer-bottom p { font-size: 12px; color: var(--muted); }
 .f-powered { font-size: 12px; color: var(--muted); }
 .f-powered strong { color: var(--gold-text); }
+.f-admin { white-space: nowrap; }
+.f-admin a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.f-admin a:hover { color: var(--gold-text); }
 
 .skip-link {
   position: absolute; left: 12px; top: -48px; z-index: 300;
@@ -1044,6 +1048,8 @@ footer.site-footer { background: var(--white); border-top: 1px solid var(--borde
   .partners { padding: 32px 20px; }
   .partner-name { font-size: 17px; text-align: center; }
   .footer-bottom { flex-direction: column; text-align: center; }
+  .f-admin { display: block; margin-top: 8px; }
+  .f-admin > span[aria-hidden] { display: none; }
 
   .card-grid, .card-grid.is-two, .card-grid.is-three, .card-grid.is-four { --cols: 1; }
   .m-card { padding: 24px 20px 20px; }
