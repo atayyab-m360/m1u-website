@@ -3,7 +3,8 @@
 Vercel runs `node build.mjs` (settings in `vercel.json`) and publishes the `dist/` folder.
 
 - Every file in this repository is published exactly as it is, except the build files
-  (`build.mjs`, `vercel.json`, `.gitignore`, `_build/`).
+  (`build.mjs`, `vercel.json`, `.gitignore`, `_build/`) and the repository's `README.md`, which
+  the site has never served.
 - Events published in the M1U CMS are added: their pages (`events/<address>/`), their photos
   (`images/cms/<address>/`), and their entries at the end of `assets/content.js` and
   `events/manifest.json`. Hand-maintained events and pages are never replaced. A CMS event that

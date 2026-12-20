@@ -21,8 +21,9 @@ const DIST = path.resolve(ROOT, process.env.OUT_DIR || 'dist')
 const CMS_URL = (process.env.CMS_URL || '').trim().replace(/\/$/, '')
 const CMS_API_KEY = (process.env.CMS_API_KEY || '').trim()
 
-// Files and folders used only to build the site. Everything else is published as it is.
-const BUILD_ONLY = new Set(['.git', '.github', '.vercel', 'node_modules', 'dist', '_build', 'tests', 'build.mjs', 'vercel.json', 'package.json', '.gitignore'])
+// Files and folders used only to build the site, plus README.md, which the live site has never
+// served (it returned 404 before the CMS build). Everything else is published as it is.
+const BUILD_ONLY = new Set(['.git', '.github', '.vercel', 'node_modules', 'dist', '_build', 'tests', 'build.mjs', 'vercel.json', 'package.json', '.gitignore', 'README.md'])
 
 // Same rules as the CMS (admin/src/lib/youtube.ts and admin/src/lib/eventLinks.ts).
 const YOUTUBE_URL =
