@@ -130,39 +130,21 @@ window.M1U = {
     {
       "id": "tanzil-seminary-pilot",
       "org": "Tanzil Seminary",
-      "relationship": "partner",
-      "status": "funded",
-      "timeframe": "October through December 2026",
-      "contribution": "M1U secured designated funding to support Tanzil Seminary’s three-month pilot from October through December 2026.",
-      "currentStatus": "The pilot is active.",
+      "contribution": "M1U provided designated funding toward Tanzil Seminary’s pilot program.",
       "link": {
         "label": "Visit Tanzil Seminary",
         "href": "https://tanzilseminary.org/"
-      },
-      "outcomes": null,
-      "image": null
+      }
     },
     {
       "id": "food4thought-impact",
       "org": "Food4Thought",
-      "relationship": "operated",
-      "status": "active",
-      "timeframe": "Ongoing",
-      "contribution": "Through Food4Thought, M1U organizes meals and food assistance for individuals and families in Washington, D.C.",
-      "currentStatus": "Food support continues through volunteers, donors, and community relationships.",
-      "outcomes": null,
-      "image": null
+      "contribution": "Through Food4Thought, M1U organizes meals and food assistance for individuals and families in Washington, D.C."
     },
     {
       "id": "darul-uloom-new-york",
       "org": "Darul Uloom New York",
-      "relationship": "partner",
-      "status": "active",
-      "contribution": "M1U is sponsoring several Hifz students at Darul Uloom New York, supporting their Quran memorization studies.",
-      "timeframe": "Through 2029",
-      "currentStatus": "The sponsorship is active.",
-      "outcomes": null,
-      "image": null,
+      "contribution": "M1U supports several Hifz students at Darul Uloom New York in their Quran memorization studies.",
       "link": {
         "label": "Visit Darul Uloom New York",
         "href": "https://duny.us/"
@@ -171,23 +153,16 @@ window.M1U = {
     {
       "id": "umrah-first-sponsorship",
       "org": "Umrah Initiative",
-      "relationship": "operated",
-      "status": "funded",
-      "contribution": "M1U has secured funding and confirmed travel for its first sponsored imam to perform Umrah in December 2026, marking the launch of its Umrah Initiative.",
-      "facts": [
-        {
-          "label": "Sponsorship",
-          "value": "$3,000"
-        },
-        {
-          "label": "Travel",
-          "value": "Confirmed for December 2026"
-        }
-      ],
-      "timeframe": false,
-      "currentStatus": false,
-      "outcomes": null,
-      "image": null
+      "contribution": "M1U sponsors one imam each month to perform Umrah, providing an opportunity for spiritual renewal."
+    },
+    {
+      "id": "ink-foundation",
+      "org": "INK Foundation",
+      "contribution": "M1U contributed toward INK Foundation’s new facility in Baltimore, helping create a home for worship, Islamic education, youth development and community services.",
+      "link": {
+        "label": "Visit INK Foundation",
+        "href": "https://inkfoundation.us/"
+      }
     }
   ],
   "metrics": [],
