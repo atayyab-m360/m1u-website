@@ -1,5 +1,6 @@
-// Builds m1u.org: every file in this repository exactly as it is, plus the events and the
-// Our Impact cards published in the M1U CMS. Run by Vercel (see vercel.json): node build.mjs
+// Builds m1u.org: every file in this repository exactly as it is, plus what is published in the
+// M1U CMS: events, Our Impact cards, the About section and the team. Run by Vercel (see
+// vercel.json): node build.mjs
 //
 // Environment (Vercel project m1u-website):
 //   CMS_URL      Config  address of the CMS admin, for example https://m1u-cms-admin.vercel.app
@@ -11,6 +12,8 @@
 //   its impact list); events/manifest.json only gains CMS pages.
 // - A CMS event can never replace a hand-maintained event or page. An Our Impact card can never
 //   take an element id already used on the home page or the Our Impact page.
+// - index.html changes only between its <!-- cms:about --> and <!-- cms:team --> markers, which
+//   are filled from the CMS About Us text and team.
 // - Any problem stops the build. Vercel then keeps serving the previous deployment.
 
 import { createHash } from 'node:crypto'
@@ -305,6 +308,128 @@ for (const doc of impactDocs) {
 }
 console.log(`CMS: ${impactCards.length} published Our Impact card(s)`)
 
+// 3b. The About section and the team, from the CMS, into the marked regions of index.html.
+const escText = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const escAttr = (v) => escText(v).replace(/"/g, '&quot;')
+const paragraphsOf = (text) => String(text ?? '').split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean)
+const WEBSITE_IMAGE = /^\/images\/[a-z0-9][a-z0-9._-]*\.(?:jpe?g|png|webp)$/
+const indexHtml = await readFile(path.join(ROOT, 'index.html'), 'utf8')
+const region = (html, name) => {
+  const start = html.indexOf(`<!-- cms:${name} `)
+  const end = html.indexOf(`<!-- /cms:${name} -->`)
+  if (start < 0 || end < start) fail(`index.html has no <!-- cms:${name} --> region`)
+  const from = html.indexOf('\n', start) + 1
+  return { from, to: end }
+}
+
+const about = await cmsJson(`/api/globals/about-us?${new URLSearchParams({ depth: '0', draft: 'false' })}`)
+if (about._status !== 'published') fail('About Us has never been published in the CMS')
+const v = about.vision || {}
+const mission = about.mission || {}
+const note = about.note || {}
+if (!String(v.label || '').trim() || !String(v.lead || '').trim() || !String(mission.label || '').trim() || !String(mission.statement || '').trim()) fail('About Us is missing its vision or mission')
+let aboutHtml =
+  `      <span class="vision-label">${escText(v.label.trim())}</span>\n` +
+  `      <h2 class="vision-line">${escText(v.lead.trim())}${String(v.emphasis || '').trim() ? `<br><em>${escText(v.emphasis.trim())}</em>` : ''}</h2>\n` +
+  `      <span class="eyebrow" style="display:block;">${escText(mission.label.trim())}</span>\n` +
+  `      <blockquote class="mission-statement">${escText(mission.statement.trim())}</blockquote>\n`
+const noteTerm = String(note.term || '').trim()
+const noteText = String(note.text || '').trim()
+if (noteTerm || noteText) aboutHtml += `      <p class="waqf-note">${noteTerm ? `<strong>${escText(noteTerm)}</strong>${noteText ? ' ' : ''}` : ''}${escText(noteText)}</p>\n`
+if (String(about.summary || '').trim()) aboutHtml += `      <p class="sec-sub" style="margin-top:34px;">${escText(about.summary.trim())}</p>\n`
+const focus = (about.focusAreas || []).filter((f) => String(f?.label || '').trim())
+if (focus.length) {
+  aboutHtml += `      <div class="focus-pills">\n`
+  for (const f of focus) aboutHtml += `        <span class="focus-pill">${escText([String(f.icon || '').trim(), f.label.trim()].filter(Boolean).join(' '))}</span>\n`
+  aboutHtml += `      </div>\n`
+}
+
+const pubQuery = (sort) => new URLSearchParams({ 'where[_status][equals]': 'published', depth: '0', limit: '200', draft: 'false', trash: 'false', sort })
+const groupList = await cmsJson(`/api/team-groups?${pubQuery('order')}`)
+const memberList = await cmsJson(`/api/team?${pubQuery('order')}`)
+for (const l of [groupList, memberList]) if (typeof l.totalDocs === 'number' && l.totalDocs > (l.docs || []).length) fail('The CMS has more than 200 published team members or groups; this build reads at most 200')
+const groups = (groupList.docs || []).filter((g) => g._status === 'published' && !g.deletedAt)
+const members = (memberList.docs || []).filter((m) => m._status === 'published' && !m.deletedAt)
+const teamReport = []
+const imageOf = async (m) => {
+  const photoId = idOf(m.photo)
+  if (present(photoId)) {
+    const res = await request(`${CMS_URL}/api/photo-render/${encodeURIComponent(photoId)}?size=portrait`, { headers: auth })
+    if (res.ok) {
+      const rel = `images/cms/team/${encodeURIComponent(String(m.id))}-${encodeURIComponent(String(photoId))}.jpg`
+      await save(rel, Buffer.from(await res.arrayBuffer()))
+      photoCount++
+      return `/${rel}`
+    }
+    console.warn(`WARNING: left out the photo of "${m.name}" (HTTP ${res.status})`)
+    return null
+  }
+  const img = String(m.websiteImage || '').trim()
+  if (!img) return null
+  if (!WEBSITE_IMAGE.test(img) || !files.includes(img.slice(1))) {
+    console.warn(`WARNING: left out the image of "${m.name}" because ${img} is not an image in this website`)
+    return null
+  }
+  return img
+}
+let teamHtml =
+  `    <span class="eyebrow">${escText(String(about.team?.eyebrow || '').trim())}</span>\n` +
+  `    <h2 class="sec-title" style="margin-bottom:36px;">${escText(String(about.team?.heading || '').trim())}</h2>\n\n`
+for (const g of groups) {
+  const people = members.filter((m) => String(idOf(m.group)) === String(g.id))
+  if (!people.length) continue
+  if (g.layout === 'featured') {
+    for (const m of people) {
+      const src = await imageOf(m)
+      const paras = paragraphsOf(m.bio)
+      teamHtml +=
+        `    <div class="president-block">\n` +
+        (src ? `      <div class="pres-photo"><img src="${escAttr(src)}" alt="${escAttr(m.name)}"></div>\n` : '') +
+        `      <div class="pres-info">\n` +
+        `        <h3>${escText(m.name)}</h3>\n` +
+        `        <span class="pres-role">${escText(m.role)}</span>\n` +
+        paras.map((p, i) => `        <p${i ? ' style="margin-top:14px;"' : ''}>${escText(p)}</p>\n`).join('') +
+        `      </div>\n` +
+        `    </div>\n\n`
+      teamReport.push({ id: m.id, version: m.updatedAt })
+    }
+    continue
+  }
+  teamHtml +=
+    `    <div class="people-group">\n` +
+    `      <div class="group-head">\n` +
+    `        <span class="group-title">${escText(g.title)}</span>\n` +
+    (String(g.note || '').trim() ? `        <span class="group-note">${escText(g.note.trim())}</span>\n` : '') +
+    `      </div>\n` +
+    `      <div class="leader-grid${people.length >= 3 ? ' is-three' : ''}">\n`
+  for (const m of people) {
+    const src = await imageOf(m)
+    teamHtml +=
+      `        <div class="leader-card">\n` +
+      `          <div class="leader-head">\n` +
+      (src ? `            <div class="leader-photo"><img src="${escAttr(src)}" alt="${escAttr(m.name)}"></div>\n` : '') +
+      `            <div>\n` +
+      `              <h3>${escText(m.name)}</h3>\n` +
+      `              <span class="person-role">${escText(m.role)}</span>\n` +
+      `            </div>\n` +
+      `          </div>\n` +
+      `          <div class="leader-bio">\n` +
+      paragraphsOf(m.bio).map((p) => `            <p>${escText(p)}</p>\n`).join('') +
+      `          </div>\n` +
+      `        </div>\n`
+    teamReport.push({ id: m.id, version: m.updatedAt })
+  }
+  teamHtml += `      </div>\n    </div>\n\n`
+}
+const left = members.filter((m) => !teamReport.some((t) => String(t.id) === String(m.id)))
+for (const m of left) console.warn(`WARNING: left out team member "${m.name}" because their group is not published`)
+const ra = region(indexHtml, 'about')
+let builtIndex = indexHtml.slice(0, ra.from) + aboutHtml + indexHtml.slice(ra.to)
+const rt = region(builtIndex, 'team')
+builtIndex = builtIndex.slice(0, rt.from) + teamHtml + builtIndex.slice(rt.to)
+await save('index.html', builtIndex)
+console.log(`CMS: About Us (published ${about.updatedAt}), ${groups.length} team group(s), ${teamReport.length} team member(s) shown`)
+
 // 4. Add CMS events after the hand-maintained ones, then the Our Impact cards.
 const json = (v) => JSON.stringify(v, null, 2).replace(/</g, '\\u003c')
 let appended = `${contentJs}${contentJs.endsWith('\n') ? '' : '\n'}`
@@ -318,7 +443,7 @@ await save('assets/content.js', appended)
 // 5. Check the result before Vercel publishes it.
 for (const f of files) {
   const [a, b] = await Promise.all([readFile(path.join(ROOT, f)), readFile(path.join(DIST, f))])
-  if (f === 'assets/content.js' || f === 'events/manifest.json') continue
+  if (f === 'assets/content.js' || f === 'events/manifest.json' || f === 'index.html') continue
   if (sha(a) !== sha(b)) fail(`${f} changed during the build`)
 }
 const built = await readFile(path.join(DIST, 'assets/content.js'), 'utf8')
@@ -329,6 +454,12 @@ const ids = check.window.M1U.events.map((e) => e.id)
 for (const id of handIds) if (!ids.includes(id)) fail(`Hand-maintained event ${id} is missing`)
 if (ids.length !== handIds.size + cmsEvents.length) fail('The number of events does not add up')
 if (JSON.stringify(check.window.M1U.impact) !== JSON.stringify(impactCards)) fail('The Our Impact cards did not come through')
+const outside = (html) => {
+  const a = region(html, 'about')
+  const t = region(html, 'team')
+  return html.slice(0, a.from) + html.slice(a.to, t.from) + html.slice(t.to)
+}
+if (outside(await readFile(path.join(DIST, 'index.html'), 'utf8')) !== outside(indexHtml)) fail('index.html changed outside its CMS regions')
 const pages = JSON.parse(await readFile(path.join(DIST, 'events/manifest.json'), 'utf8')).pages
 for (const pg of handPages) if (!pages.includes(pg)) fail(`Event page ${pg} is missing`)
 
@@ -342,9 +473,11 @@ await save(
       handMaintainedEvents: [...handIds],
       events: report,
       impact: impactReport,
+      team: teamReport,
+      about: { version: about.updatedAt },
     },
     null,
     2,
   ) + '\n',
 )
-console.log(`Built ${files.length} website file(s) + ${cmsEvents.length} CMS event page(s) with ${photoCount} photo(s) and ${impactCards.length} Our Impact card(s) into ${path.relative(ROOT, DIST)}/`)
+console.log(`Built ${files.length} website file(s) + ${cmsEvents.length} CMS event page(s) with ${photoCount} photo(s), ${impactCards.length} Our Impact card(s) and ${teamReport.length} team member(s) into ${path.relative(ROOT, DIST)}/`)
