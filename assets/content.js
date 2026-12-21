@@ -126,36 +126,7 @@ window.M1U = {
       "minar360DonationUrl": null
     }
   ],
-  "impact": [
-    {
-      "id": "tanzil-seminary-pilot",
-      "org": "Tanzil Seminary",
-      "contribution": "M1U provided designated funding toward Tanzil Seminary’s pilot program.",
-      "link": {
-        "label": "Visit Tanzil Seminary",
-        "href": "https://tanzilseminary.org/"
-      }
-    },
-    {
-      "id": "food4thought-impact",
-      "org": "Food4Thought",
-      "contribution": "Through Food4Thought, M1U organizes meals and food assistance for individuals and families in Washington, D.C."
-    },
-    {
-      "id": "darul-uloom-new-york",
-      "org": "Darul Uloom New York",
-      "contribution": "M1U supports several Hifz students at Darul Uloom New York in their Quran memorization studies.",
-      "link": {
-        "label": "Visit Darul Uloom New York",
-        "href": "https://duny.us/"
-      }
-    },
-    {
-      "id": "umrah-first-sponsorship",
-      "org": "Umrah Initiative",
-      "contribution": "M1U sponsors one imam each month to perform Umrah, providing an opportunity for spiritual renewal."
-    }
-  ],
+  "impact": [],
   "metrics": [],
   "partners": [
     {
