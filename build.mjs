@@ -1,5 +1,5 @@
-// Builds m1u.org: every file in this repository exactly as it is, plus the events
-// published in the M1U CMS. Run by Vercel (see vercel.json): node build.mjs
+// Builds m1u.org: every file in this repository exactly as it is, plus the events and the
+// Our Impact cards published in the M1U CMS. Run by Vercel (see vercel.json): node build.mjs
 //
 // Environment (Vercel project m1u-website):
 //   CMS_URL      Config  address of the CMS admin, for example https://m1u-cms-admin.vercel.app
@@ -7,8 +7,10 @@
 //
 // Safety rules:
 // - Hand-maintained files are copied byte for byte. assets/content.js keeps every byte and
-//   only gains CMS events appended at the end; events/manifest.json only gains CMS pages.
-// - A CMS event can never replace a hand-maintained event or page.
+//   only gains lines appended at the end (CMS events, and the Our Impact cards, which replace
+//   its impact list); events/manifest.json only gains CMS pages.
+// - A CMS event can never replace a hand-maintained event or page. An Our Impact card can never
+//   take an element id already used on the home page or the Our Impact page.
 // - Any problem stops the build. Vercel then keeps serving the previous deployment.
 
 import { createHash } from 'node:crypto'
@@ -270,14 +272,50 @@ for (const doc of docs) {
   await save(`events/${doc.slug}/index.html`, page)
 }
 
-// 3. Add CMS events after the hand-maintained ones. With no CMS events both files stay identical.
+// 3. Our Impact cards published in the CMS. They replace the impact list in assets/content.js.
+const impactQuery = new URLSearchParams({ 'where[_status][equals]': 'published', depth: '0', limit: '200', draft: 'false', trash: 'false', sort: 'order' })
+const impactList = await cmsJson(`/api/impact?${impactQuery}`)
+const impactDocs = (impactList.docs || []).filter((d) => d._status === 'published' && !d.deletedAt)
+if (typeof impactList.totalDocs === 'number' && impactList.totalDocs > (impactList.docs || []).length) fail(`The CMS has ${impactList.totalDocs} published Our Impact cards; this build reads at most 200`)
+// Ids already on the pages that show the cards, and ids site.js gives other items there.
+const pageIds = new Set()
+for (const f of ['index.html', 'impact/index.html', 'assets/site.js']) {
+  for (const m of (await readFile(path.join(ROOT, f), 'utf8')).matchAll(/\bid="([A-Za-z0-9_-]+)"/g)) pageIds.add(m[1].toLowerCase())
+}
+for (const list of [M.events, M.initiatives || [], M.callsToAction || [], cmsEvents]) for (const x of list) if (x && x.id) pageIds.add(String(x.id).toLowerCase())
+const impactCards = []
+const impactReport = []
+const anchors = new Set()
+for (const doc of impactDocs) {
+  const anchor = String(doc.anchor || '')
+  const title = String(doc.title || '').trim()
+  const contribution = String(doc.description || '').trim()
+  if (!SLUG.test(anchor)) fail(`Our Impact card ${doc.id} has an invalid anchor`)
+  if (anchors.has(anchor)) fail(`Two Our Impact cards use the anchor #${anchor}`)
+  if (pageIds.has(anchor) || anchor.startsWith('hl-') || anchor.startsWith('session-')) fail(`Our Impact card "${title}" uses the anchor #${anchor}, which the website already uses`)
+  if (!title || !contribution) fail(`Our Impact card ${doc.id} has no title or description`)
+  anchors.add(anchor)
+  const card = { id: anchor, org: title, contribution }
+  const url = typeof doc.link?.url === 'string' ? doc.link.url.trim() : ''
+  const label = typeof doc.link?.label === 'string' ? doc.link.label.trim() : ''
+  if (url && label && isSafeEventLink(url) && url.startsWith('https://')) card.link = { label, href: url }
+  else if (url || label) console.warn(`WARNING: left out the website link of "${title}" because it is incomplete or not an https address`)
+  impactCards.push(card)
+  impactReport.push({ id: doc.id, anchor, version: doc.updatedAt })
+}
+console.log(`CMS: ${impactCards.length} published Our Impact card(s)`)
+
+// 4. Add CMS events after the hand-maintained ones, then the Our Impact cards.
+const json = (v) => JSON.stringify(v, null, 2).replace(/</g, '\\u003c')
+let appended = `${contentJs}${contentJs.endsWith('\n') ? '' : '\n'}`
 if (cmsEvents.length) {
-  const data = JSON.stringify(cmsEvents, null, 2).replace(/</g, '\\u003c')
-  await save('assets/content.js', `${contentJs}${contentJs.endsWith('\n') ? '' : '\n'}\n// Events published in the M1U CMS, added by build.mjs.\nwindow.M1U.events = window.M1U.events.concat(${data});\n`)
+  appended += `\n// Events published in the M1U CMS, added by build.mjs.\nwindow.M1U.events = window.M1U.events.concat(${json(cmsEvents)});\n`
   await save('events/manifest.json', JSON.stringify({ ...handManifest, pages: [...handPages, ...cmsEvents.map((e) => `/events/${e.id}/`)] }, null, 2) + '\n')
 }
+appended += `\n// Our Impact cards published in the M1U CMS, added by build.mjs.\nwindow.M1U.impact = ${json(impactCards)};\n`
+await save('assets/content.js', appended)
 
-// 4. Check the result before Vercel publishes it.
+// 5. Check the result before Vercel publishes it.
 for (const f of files) {
   const [a, b] = await Promise.all([readFile(path.join(ROOT, f)), readFile(path.join(DIST, f))])
   if (f === 'assets/content.js' || f === 'events/manifest.json') continue
@@ -290,6 +328,7 @@ vm.runInNewContext(built, check)
 const ids = check.window.M1U.events.map((e) => e.id)
 for (const id of handIds) if (!ids.includes(id)) fail(`Hand-maintained event ${id} is missing`)
 if (ids.length !== handIds.size + cmsEvents.length) fail('The number of events does not add up')
+if (JSON.stringify(check.window.M1U.impact) !== JSON.stringify(impactCards)) fail('The Our Impact cards did not come through')
 const pages = JSON.parse(await readFile(path.join(DIST, 'events/manifest.json'), 'utf8')).pages
 for (const pg of handPages) if (!pages.includes(pg)) fail(`Event page ${pg} is missing`)
 
@@ -302,9 +341,10 @@ await save(
       environment: process.env.VERCEL_ENV || 'local',
       handMaintainedEvents: [...handIds],
       events: report,
+      impact: impactReport,
     },
     null,
     2,
   ) + '\n',
 )
-console.log(`Built ${files.length} website file(s) + ${cmsEvents.length} CMS event page(s) with ${photoCount} photo(s) into ${path.relative(ROOT, DIST)}/`)
+console.log(`Built ${files.length} website file(s) + ${cmsEvents.length} CMS event page(s) with ${photoCount} photo(s) and ${impactCards.length} Our Impact card(s) into ${path.relative(ROOT, DIST)}/`)
