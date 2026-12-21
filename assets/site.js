@@ -236,21 +236,11 @@
   }
 
   function impactCard(item) {
-
-    var facts = (item.facts || []).map(function (f) { return metaRow(f.label, f.value); }).join('');
-    var rows = metaRow('M1U contribution', item.contribution) + facts +
-               (item.timeframe === false ? '' : metaRow('Timeframe', item.timeframe)) +
-               (item.currentStatus === false ? '' : metaRow('Current status', item.currentStatus || (item.status ? M.statuses[item.status] : null))) +
-               metaRow('Results', item.outcomes);
-    var name = item.org;
     return '' +
       '<article class="m-card" id="' + esc(item.id) + '">' +
-        (item.image ? '<div class="m-card-media"><img src="' + esc(item.image.src) + '" alt="' + esc(item.image.alt || '') + '" loading="lazy"></div>' : '') +
-        '<div class="m-card-top"><span class="m-card-kind">' + esc(M.relationships[item.relationship] || '') + '</span>' +
-          pillFor(item, item.status, null, null, true) + '</div>' +
         '<div class="m-card-body">' +
-          '<h3>' + esc(name) + '</h3>' +
-          (rows ? '<dl class="m-card-meta">' + rows + '</dl>' : '') +
+          '<h3>' + esc(item.org) + '</h3>' +
+          (item.contribution ? '<p>' + esc(item.contribution) + '</p>' : '') +
         '</div>' +
         actions(item.link && item.link.href ? externalLink(item.link) : '') +
       '</article>';
