@@ -154,6 +154,15 @@ window.M1U = {
       "id": "umrah-first-sponsorship",
       "org": "Umrah Initiative",
       "contribution": "M1U sponsors one imam each month to perform Umrah, providing an opportunity for spiritual renewal."
+    },
+    {
+      "id": "ink-foundation",
+      "org": "INK Foundation",
+      "contribution": "M1U contributed toward INK Foundation’s new facility in Baltimore, helping create a home for worship, Islamic education, youth development and community services.",
+      "link": {
+        "label": "Visit INK Foundation",
+        "href": "https://inkfoundation.us/"
+      }
     }
   ],
   "metrics": [],
