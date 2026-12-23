@@ -2,12 +2,6 @@ window.M1U = {
   "site": {
     "name": "Mission 1 Ummah",
     "url": "https://m1u.org",
-    "email": "abdul@m1u.org",
-    "bookingUrl": "https://book.m1u.org",
-    "volunteerUrl": "https://form.jotform.com/262165355132048",
-    "instagram": "https://www.instagram.com/m1u_mission1ummah/",
-    "youtube": "https://www.youtube.com/@MissionUmmah",
-    "minar360": "https://minar360.com",
     "logo": "/images/m1u-logo.png",
     "logoFallback": "https://i.imgur.com/jmEujuY.png",
     "donateUrl": null,

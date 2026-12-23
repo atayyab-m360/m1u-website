@@ -5,6 +5,16 @@ Vercel runs `node build.mjs` (settings in `vercel.json`) and publishes the `dist
 - Every file in this repository is published exactly as it is, except the build files
   (`build.mjs`, `vercel.json`, `.gitignore`, `_build/`) and the repository's `README.md`, which
   the site has never served.
+- **Site settings** come from the M1U CMS (Website text > Site settings): the contact email, the
+  booking link, the volunteer form, Instagram, YouTube, the Minar360 link and the footer message.
+  Only a Publisher edits and publishes them. Pages hold placeholders where a link was typed
+  (`href="{{site.bookingUrl}}"`, `href="mailto:{{site.email}}"`, `{{site.volunteerUrl}}`,
+  `{{site.minar360}}`); the build fills them, escaped, and stops on an unknown placeholder. The
+  values are added at the end of `assets/content.js` (`window.M1U.site`), where `site.js` reads
+  them for the menu, the footer and the footer message. Those keys must not be typed in
+  `assets/content.js` again: the build stops if one is. There is no donate link: the build always
+  writes `donateUrl: null`. Navigation (menu and footer labels, destinations, order) stays in
+  `site.js`. If Site settings are not published, the build stops and the previous site stays.
 - Events come from the M1U CMS: their entries at the end of `assets/content.js`, their photos
   (`images/cms/<address>/`) and, for events whose card links to a page (photos, a recording,
   topics, a speaker profile or a flyer), their pages (`events/<address>/`) and entries in
@@ -25,8 +35,8 @@ Vercel runs `node build.mjs` (settings in `vercel.json`) and publishes the `dist
   the build fills the regions between `<!-- cms:about -->` and `<!-- cms:team -->` in `index.html`
   with the published content, in the same markup. Nothing else in `index.html` may change. The
   text between the markers in this repository is only the starting copy; edit it in the CMS.
-- `build-manifest.json` records when the site was built and which CMS events, Our Impact cards
-  and team members it contains. The CMS reads it to show "Live on the website".
+- `build-manifest.json` records when the site was built and which CMS events, Our Impact cards,
+  team members and Site settings version it contains. The CMS reads it to show "Live on the website".
 - If anything fails (CMS unreachable, wrong key, a clash), the build stops and Vercel keeps the
   previous deployment online.
 
@@ -48,7 +58,8 @@ new builds from going live automatically until a deployment is promoted again.
 ## Editing hand-maintained content
 
 Edit `assets/content.js` and the HTML files as before, except events, Our Impact cards, the
-About section and the team, which are edited in the CMS. To move another hand-maintained event
+About section, the team and the Site settings, which are edited in the CMS. A new link to the
+contact email or the booking page in a page uses the placeholder, not the typed address. To move another hand-maintained event
 into the CMS later: a CMS migration creates it as published, the CMS list
 `admin/src/lib/eventSlugs.ts` drops its address, and this repository removes its entry, its
 manifest line and its page and adds its address to `MOVED_TO_CMS`. Deploy the CMS first, then
