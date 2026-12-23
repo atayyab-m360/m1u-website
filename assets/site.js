@@ -11,6 +11,15 @@
 
   function link(url) { return url; }
 
+  // The footer message from Site settings in the M1U CMS: words, a link to the contact email,
+  // more words. Each part is plain text.
+  function footerMessage() {
+    var F = S.footerMessage || {};
+    var after = String(F.after || '');
+    return esc(F.before) + ' <a href="mailto:' + esc(S.email) + '">' + esc(F.linkText) + '</a>' +
+      (after ? (/^[.,;:!?)]/.test(after) ? '' : ' ') + esc(after) : '');
+  }
+
   function currentPath() {
     var p = location.pathname.replace(/index\.html$/, '');
     return p.endsWith('/') ? p : p + '/';
@@ -791,7 +800,7 @@
         '</div>' +
         '<div class="f-notice" id="giving" tabindex="-1">' +
           '<strong>A note on giving:</strong> M1U is not accepting online donations through this site at this time. ' +
-          'If you would like to support our work, please <a href="mailto:' + esc(S.email) + '">contact us directly</a> and a member of our team will follow up.' +
+          footerMessage() +
         '</div>' +
         '<div class="footer-bottom">' +
           '<p>© ' + new Date().getFullYear() + ' M1U Foundation Inc. All Rights Reserved.' +
