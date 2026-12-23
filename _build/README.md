@@ -5,10 +5,18 @@ Vercel runs `node build.mjs` (settings in `vercel.json`) and publishes the `dist
 - Every file in this repository is published exactly as it is, except the build files
   (`build.mjs`, `vercel.json`, `.gitignore`, `_build/`) and the repository's `README.md`, which
   the site has never served.
-- Events published in the M1U CMS are added: their pages (`events/<address>/`), their photos
-  (`images/cms/<address>/`), and their entries at the end of `assets/content.js` and
-  `events/manifest.json`. Hand-maintained events and pages are never replaced. A CMS event that
-  would use an existing address stops the build.
+- Events come from the M1U CMS: their entries at the end of `assets/content.js`, their photos
+  (`images/cms/<address>/`) and, for events whose card links to a page (photos, a recording,
+  topics, a speaker profile or a flyer), their pages (`events/<address>/`) and entries in
+  `events/manifest.json`. An event without any of those stays a card only, like the Thabaat
+  dinner. A flyer can be an image already in this repository (`images/events/...`). The page's
+  search and sharing description and image text come from the event's "Search and sharing"
+  fields. Hand-maintained events and pages are never replaced. A CMS event that would use an
+  existing address stops the build.
+- Since December 2026 the file has no hand-maintained events: the three earlier ones (Thabaat
+  Dinner, Conflict Resolution & Mediation, Grow Your Wealth) were moved into the CMS. Their
+  addresses are listed in `MOVED_TO_CMS` in `build.mjs`, and the build stops if a copy of one
+  ever comes back here, so unpublishing one in the CMS always takes it off the website.
 - Our Impact cards published in the CMS (title, description, optional website link, in their
   order) are added at the end of `assets/content.js` as the site's impact list. The list in the
   file itself stays empty: edit the cards in the CMS under **Our Impact**. A card whose anchor
@@ -39,6 +47,9 @@ new builds from going live automatically until a deployment is promoted again.
 
 ## Editing hand-maintained content
 
-Edit `assets/content.js` and the HTML files as before, except Our Impact cards, the About section
-and the team, which are edited in the CMS. To move a hand-maintained event into the CMS later, remove it here and from
-the CMS list `admin/src/lib/eventSlugs.ts` in the same release.
+Edit `assets/content.js` and the HTML files as before, except events, Our Impact cards, the
+About section and the team, which are edited in the CMS. To move another hand-maintained event
+into the CMS later: a CMS migration creates it as published, the CMS list
+`admin/src/lib/eventSlugs.ts` drops its address, and this repository removes its entry, its
+manifest line and its page and adds its address to `MOVED_TO_CMS`. Deploy the CMS first, then
+this repository; in between, website builds stop on the clash and the site stays as it is.
