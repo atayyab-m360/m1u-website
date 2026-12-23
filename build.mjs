@@ -1,6 +1,6 @@
 // Builds m1u.org: every file in this repository exactly as it is, plus what is published in the
-// M1U CMS: events, Our Impact cards, the About section and the team. Run by Vercel (see
-// vercel.json): node build.mjs
+// M1U CMS: Site settings (contact email, links, footer message), events, Our Impact cards, the
+// About section and the team. Run by Vercel (see vercel.json): node build.mjs
 //
 // Environment (Vercel project m1u-website):
 //   CMS_URL      Config  address of the CMS admin, for example https://m1u-cms-admin.vercel.app
@@ -16,6 +16,9 @@
 //   are filled from the CMS About Us text and team.
 // - Events that moved from this repository into the CMS (MOVED_TO_CMS) may never come back as
 //   hand-maintained copies, so unpublishing one in the CMS takes it off the website for good.
+// - Pages may contain {{site.<name>}} placeholders, filled from the published Site settings
+//   (escaped). Nothing else in a page changes, and an unknown or unfilled placeholder stops the
+//   build. The Site settings never include a donate link: donateUrl is always null.
 // - Any problem stops the build. Vercel then keeps serving the previous deployment.
 
 import { createHash } from 'node:crypto'
@@ -53,6 +56,22 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // Same rules as the CMS (admin/src/collections/Events.ts).
 const EVENT_WEBSITE_IMAGE = /^\/images\/(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*\.(?:jpe?g|png|webp)$/
 const isSafeExtraLink = (v) => typeof v === 'string' && ((/^\/(?!\/)[^\s]*$/.test(v) && v.trim() === v) || (v.startsWith('https://') && isSafeEventLink(v)))
+// Same rules as the CMS (admin/src/lib/siteSettings.ts).
+const isSiteEmail = (v) =>
+  typeof v === 'string' && v.length <= 254 && /^[^@\s<>"'()\\,;:]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(v)
+const isSiteLink = (v) => {
+  if (typeof v !== 'string' || v.length > 500 || !v.startsWith('https://') || /[\s"'<>\\`]/.test(v)) return false
+  let u
+  try {
+    u = new URL(v)
+  } catch {
+    return false
+  }
+  return u.protocol === 'https:' && u.hostname.includes('.') && !u.hostname.startsWith('.') && !u.hostname.endsWith('.') && !u.username && !u.password
+}
+const isPlainLine = (v) => typeof v === 'string' && !/[\r\n<>]/.test(v)
+// The Site settings the build writes into window.M1U.site, and the CMS fields they come from.
+const SITE_SETTINGS = { email: 'contactEmail', bookingUrl: 'bookingUrl', volunteerUrl: 'volunteerUrl', instagram: 'instagramUrl', youtube: 'youtubeUrl', minar360: 'minar360Url' }
 
 // Events that used to live in assets/content.js and events/<page>/ and were moved into the CMS
 // (CMS migration 20261223_150000_events_into_cms). Their only copy is the CMS one now.
@@ -160,6 +179,35 @@ const M = sandbox.window.M1U
 if (!M || !Array.isArray(M.events) || !M.site) fail('assets/content.js did not define window.M1U with site and events')
 const SITE_URL = String(M.site.url || '').replace(/\/$/, '')
 if (!/^https:\/\//.test(SITE_URL)) fail('site.url in assets/content.js is not an https address')
+for (const k of [...Object.keys(SITE_SETTINGS), 'footerMessage']) {
+  if (k in M.site) fail(`site.${k} in assets/content.js comes from the CMS Site settings now. Remove it from assets/content.js`)
+}
+
+// 1b. Site settings published in the CMS: contact email, links and the footer message.
+const settings = await cmsJson(`/api/globals/site-settings?${new URLSearchParams({ depth: '0', draft: 'false' })}`)
+if (settings._status !== 'published') fail('Site settings have not been published in the CMS (or were unpublished). Publish them to build the website')
+const siteValues = {}
+for (const [key, field] of Object.entries(SITE_SETTINGS)) {
+  const v = String(settings[field] ?? '').trim()
+  if (key === 'email' ? !isSiteEmail(v) : !isSiteLink(v)) fail(`Site settings: ${field} is missing or not valid`)
+  siteValues[key] = v
+}
+const fm = settings.footerMessage || {}
+const footerMessage = { before: String(fm.before ?? '').trim(), linkText: String(fm.linkText ?? '').trim(), after: String(fm.after ?? '').trim() }
+if (!footerMessage.before || !footerMessage.linkText || !Object.values(footerMessage).every(isPlainLine)) fail('Site settings: the footer message is missing or not plain text')
+// Filled into {{site.<name>}} placeholders in the pages, escaped for an attribute.
+const fillSite = (html, file) =>
+  html.replace(/\{\{site\.([A-Za-z0-9]+)\}\}/g, (m, k) => (k in siteValues ? String(siteValues[k]).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : fail(`Unknown placeholder ${m} in ${file}`)))
+const filledPages = new Map()
+for (const f of files.filter((x) => x.endsWith('.html'))) {
+  const src = await readFile(path.join(ROOT, f), 'utf8')
+  if (!src.includes('{{site.')) continue
+  const out = fillSite(src, f)
+  if (out.includes('{{site.')) fail(`${f} still has a {{site. placeholder after filling`)
+  filledPages.set(f, out)
+  if (f !== 'index.html') await save(f, out)
+}
+console.log(`CMS: Site settings (published ${settings.updatedAt}) filled into ${filledPages.size} page(s)`)
 const handIds = new Set(M.events.map((e) => e.id))
 const handManifest = JSON.parse(await readFile(path.join(ROOT, 'events/manifest.json'), 'utf8'))
 const handPages = handManifest.pages || []
@@ -405,7 +453,7 @@ const escText = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt
 const escAttr = (v) => escText(v).replace(/"/g, '&quot;')
 const paragraphsOf = (text) => String(text ?? '').split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean)
 const WEBSITE_IMAGE = /^\/images\/[a-z0-9][a-z0-9._-]*\.(?:jpe?g|png|webp)$/
-const indexHtml = await readFile(path.join(ROOT, 'index.html'), 'utf8')
+const indexHtml = filledPages.get('index.html') ?? (await readFile(path.join(ROOT, 'index.html'), 'utf8'))
 const region = (html, name) => {
   const start = html.indexOf(`<!-- cms:${name} `)
   const end = html.indexOf(`<!-- /cms:${name} -->`)
@@ -525,6 +573,8 @@ console.log(`CMS: About Us (published ${about.updatedAt}), ${groups.length} team
 // 4. Add CMS events after the hand-maintained ones, then the Our Impact cards.
 const json = (v) => JSON.stringify(v, null, 2).replace(/</g, '\\u003c')
 let appended = `${contentJs}${contentJs.endsWith('\n') ? '' : '\n'}`
+const siteFromCms = { ...siteValues, footerMessage, donateUrl: null }
+appended += `\n// Site settings published in the M1U CMS, added by build.mjs. There is no donate link.\nObject.assign(window.M1U.site, ${json(siteFromCms)});\n`
 if (cmsEvents.length) {
   appended += `\n// Events published in the M1U CMS, added by build.mjs.\nwindow.M1U.events = window.M1U.events.concat(${json(cmsEvents)});\n`
   const cmsPages = report.filter((r) => r.page).map((r) => `/events/${r.slug}/`)
@@ -535,10 +585,13 @@ await save('assets/content.js', appended)
 
 // 5. Check the result before Vercel publishes it.
 for (const f of files) {
-  const [a, b] = await Promise.all([readFile(path.join(ROOT, f)), readFile(path.join(DIST, f))])
   if (f === 'assets/content.js' || f === 'events/manifest.json' || f === 'index.html') continue
-  if (sha(a) !== sha(b)) fail(`${f} changed during the build`)
+  const [a, b] = await Promise.all([readFile(path.join(ROOT, f)), readFile(path.join(DIST, f))])
+  const expected = filledPages.has(f) ? Buffer.from(filledPages.get(f), 'utf8') : a
+  if (sha(expected) !== sha(b)) fail(`${f} changed during the build`)
+  if (f.endsWith('.html') && b.includes('{{site.')) fail(`${f} has an unfilled {{site. placeholder`)
 }
+if ((await readFile(path.join(DIST, 'index.html'), 'utf8')).includes('{{site.')) fail('index.html has an unfilled {{site. placeholder')
 const built = await readFile(path.join(DIST, 'assets/content.js'), 'utf8')
 if (!built.startsWith(contentJs)) fail('assets/content.js lost hand-maintained content')
 const check = { window: {} }
@@ -547,6 +600,11 @@ const ids = check.window.M1U.events.map((e) => e.id)
 for (const id of handIds) if (!ids.includes(id)) fail(`Hand-maintained event ${id} is missing`)
 if (ids.length !== handIds.size + cmsEvents.length) fail('The number of events does not add up')
 if (JSON.stringify(check.window.M1U.impact) !== JSON.stringify(impactCards)) fail('The Our Impact cards did not come through')
+const builtSite = check.window.M1U.site
+if (builtSite.donateUrl !== null) fail('donateUrl must stay null')
+for (const [k, v] of Object.entries(siteValues)) if (builtSite[k] !== v) fail(`site.${k} did not come through`)
+if (JSON.stringify(builtSite.footerMessage) !== JSON.stringify(footerMessage)) fail('The footer message did not come through')
+for (const [k, v] of Object.entries(M.site)) if (k !== 'donateUrl' && builtSite[k] !== v) fail(`site.${k} from assets/content.js changed`)
 const outside = (html) => {
   const a = region(html, 'about')
   const t = region(html, 'team')
@@ -568,6 +626,7 @@ await save(
       impact: impactReport,
       team: teamReport,
       about: { version: about.updatedAt },
+      siteSettings: { version: settings.updatedAt },
     },
     null,
     2,
