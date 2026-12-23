@@ -14,6 +14,8 @@
 //   take an element id already used on the home page or the Our Impact page.
 // - index.html changes only between its <!-- cms:about --> and <!-- cms:team --> markers, which
 //   are filled from the CMS About Us text and team.
+// - Events that moved from this repository into the CMS (MOVED_TO_CMS) may never come back as
+//   hand-maintained copies, so unpublishing one in the CMS takes it off the website for good.
 // - Any problem stops the build. Vercel then keeps serving the previous deployment.
 
 import { createHash } from 'node:crypto'
@@ -48,6 +50,28 @@ const isSafeEventLink = (value) => {
   return false
 }
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+// Same rules as the CMS (admin/src/collections/Events.ts).
+const EVENT_WEBSITE_IMAGE = /^\/images\/(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*\.(?:jpe?g|png|webp)$/
+const isSafeExtraLink = (v) => typeof v === 'string' && ((/^\/(?!\/)[^\s]*$/.test(v) && v.trim() === v) || (v.startsWith('https://') && isSafeEventLink(v)))
+
+// Events that used to live in assets/content.js and events/<page>/ and were moved into the CMS
+// (CMS migration 20261223_150000_events_into_cms). Their only copy is the CMS one now.
+const MOVED_TO_CMS = ['thabaat-dinner-2026', 'imam-training-conflict-resolution-2026', 'imam-financial-literacy-2026']
+
+// Width and height of a JPEG or PNG, for the sharing tags. null if unknown.
+const imageSize = (buf) => {
+  if (buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47) return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
+  if (buf[0] !== 0xff || buf[1] !== 0xd8) return null
+  let i = 2
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) return null
+    const marker = buf[i + 1]
+    const len = buf.readUInt16BE(i + 2)
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { width: buf.readUInt16BE(i + 7), height: buf.readUInt16BE(i + 5) }
+    i += 2 + len
+  }
+  return null
+}
 
 const fail = (msg) => {
   console.error(`BUILD FAILED: ${msg}\nNothing was changed on the website; the previous deployment stays live.`)
@@ -142,6 +166,11 @@ const handPages = handManifest.pages || []
 const pageTemplate = await readFile(path.join(ROOT, '_build/event-page.html'), 'utf8')
 const isTaken = (slug) =>
   handIds.has(slug) || handPages.includes(`/events/${slug}/`) || files.some((f) => f.startsWith(`events/${slug}/`) || f.startsWith(`images/cms/${slug}/`))
+for (const slug of MOVED_TO_CMS) {
+  if (handIds.has(slug) || handPages.includes(`/events/${slug}/`) || files.some((f) => f.startsWith(`events/${slug}/`))) {
+    fail(`The event ${slug} is edited in the CMS now. Remove its old copy from assets/content.js, events/manifest.json and events/${slug}/`)
+  }
+}
 console.log(`Website: ${files.length} files copied unchanged, ${handIds.size} hand-maintained event(s), ${handPages.length} event page(s)`)
 
 // 2. Published events from the CMS.
@@ -185,15 +214,17 @@ for (const doc of docs) {
       }
       if (!res.ok) fail(`Photo ${mediaId} in "${doc.title}" could not be prepared (HTTP ${res.status})`)
       const rel = `images/cms/${doc.slug}/${photos.length + 1}-${mediaId}-${size}.jpg`
-      await save(rel, Buffer.from(await res.arrayBuffer()))
+      const buf = Buffer.from(await res.arrayBuffer())
+      await save(rel, buf)
       out[size] = `/${rel}`
+      if (size === 'large') out.largeSize = imageSize(buf)
     }
     if (gone) {
       console.warn(`WARNING: skipped photo ${mediaId} in "${doc.title}" because it was permanently deleted`)
       continue
     }
     photos.push({ src: out.card, alt: p.alt, caption: p.caption || '' })
-    if (p.isCover) cover = { src: out.large, alt: p.alt }
+    if (p.isCover) cover = { src: out.large, alt: p.alt, size: out.largeSize }
     photoCount++
   }
 
@@ -236,41 +267,102 @@ for (const doc of docs) {
   if (reg && isSafeEventLink(reg)) registration = { label: (doc.registration?.label || '').trim() || 'Register Now', href: reg }
   else if (reg) console.warn(`WARNING: left out the registration link of "${doc.title}" because it is not an https or mailto: address`)
 
-  cmsEvents.push({
+  // Flyer: a photo from the CMS library, or an image that is already part of this website.
+  let flyer = null
+  let flyerSize = null
+  const flyerAlt = String(doc.flyer?.alt || '').trim()
+  const flyerId = idOf(doc.flyer?.image)
+  const flyerPath = String(doc.flyer?.websiteImage || '').trim()
+  if (present(flyerId)) {
+    const res = await request(`${CMS_URL}/api/photo-render/${encodeURIComponent(flyerId)}?size=large`, { headers: auth })
+    if (res.ok) {
+      const buf = Buffer.from(await res.arrayBuffer())
+      const rel = `images/cms/${doc.slug}/flyer-${flyerId}.jpg`
+      await save(rel, buf)
+      flyer = { src: `/${rel}`, alt: flyerAlt }
+      flyerSize = imageSize(buf)
+      photoCount++
+    } else console.warn(`WARNING: left out the flyer of "${doc.title}" (HTTP ${res.status})`)
+  } else if (flyerPath) {
+    if (EVENT_WEBSITE_IMAGE.test(flyerPath) && files.includes(flyerPath.slice(1))) {
+      flyer = { src: flyerPath, alt: flyerAlt }
+      flyerSize = imageSize(await readFile(path.join(ROOT, flyerPath.slice(1))))
+    } else console.warn(`WARNING: left out the flyer of "${doc.title}" because ${flyerPath} is not an image in this website`)
+  }
+  const text = (v) => String(v ?? '').trim() || null
+  const speakers = (doc.speakers || [])
+    .map((p) => {
+      const name = String(p?.name || '').trim()
+      const title = text(p?.title)
+      const bio = text(p?.bio)
+      if (!name) return null
+      return title || bio ? { name, ...(title ? { title } : {}), ...(bio ? { bio } : {}) } : name
+    })
+    .filter(Boolean)
+  const links = []
+  for (const l of doc.links || []) {
+    const label = String(l?.label || '').trim()
+    const href = String(l?.url || '').trim()
+    if (label && isSafeExtraLink(href)) links.push({ label, href })
+    else if (label || href) console.warn(`WARNING: left out the link "${label || href}" of "${doc.title}"`)
+  }
+  const topics = (doc.topics || []).map((t) => String(t?.topic || '').trim()).filter(Boolean)
+  const status = doc.eventStatus || 'scheduled'
+
+  const event = {
     id: doc.slug,
     title: doc.title,
-    highlight: null,
+    program: doc.program || null,
+    highlight: text(doc.highlight),
     date,
     time: doc.time || null,
     location: doc.location || null,
-    description: doc.description || null,
-    status: doc.eventStatus || 'scheduled',
     format: String(doc.format || '').trim() || null,
-    program: doc.program || null,
-    speakers: (doc.speakers || []).map((p) => String(p?.name || '').trim()).filter(Boolean),
-    featured: false,
+    audience: text(doc.audience),
+    presenter: text(doc.presenter),
+    speakerLabel: text(doc.speakerLabel),
+    speakers,
+    description: doc.description || null,
+    topics,
+    status,
+    featured: Boolean(doc.featured),
     registration,
-    links: [],
+    links,
+    flyer,
     summary: String(doc.summary || '').trim() || null,
+    useSummaryAfterEvent: Boolean(doc.useSummaryAfterEvent),
     recap: null,
     photos,
     recording,
     resources: [],
     outcomes: [],
     source: 'cms',
-  })
-  report.push({ id: doc.id, slug: doc.slug, version: doc.updatedAt, photos: photos.length, recording: recording ? recording.type || 'youtube' : null })
+  }
+  // Same rule as hasDetails() in assets/site.js: an event gets its own page only when its card
+  // links to one. Otherwise it stays a card (for example a dinner with no flyer or recording).
+  const hasPage =
+    status !== 'canceled' &&
+    Boolean(photos.length || recording?.href || topics.length || speakers.some((s) => typeof s === 'object') || flyer)
+  cmsEvents.push(event)
+  report.push({ id: doc.id, slug: doc.slug, version: doc.updatedAt, page: hasPage, photos: photos.length, recording: recording ? recording.type || 'youtube' : null })
+  if (!hasPage) continue
 
   const url = `${SITE_URL}/events/${doc.slug}/`
-  let desc = String(doc.description || doc.summary || `${doc.title}, ${date}`).replace(/\s+/g, ' ').trim()
-  if (desc.length > 160) desc = desc.slice(0, 159).replace(/\s+\S*$/, '') + '…'
-  const imageTags = cover
-    ? `\n<meta property="og:image" content="${esc(SITE_URL + cover.src)}">` +
-      `\n<meta property="og:image:alt" content="${esc(cover.alt)}">` +
-      `\n<meta name="twitter:image" content="${esc(SITE_URL + cover.src)}">` +
-      `\n<meta name="twitter:image:alt" content="${esc(cover.alt)}">`
+  let desc = String(doc.sharing?.description || '').replace(/\s+/g, ' ').trim()
+  if (!desc) {
+    desc = String(doc.description || doc.summary || `${doc.title}, ${date}`).replace(/\s+/g, ' ').trim()
+    if (desc.length > 160) desc = desc.slice(0, 159).replace(/\s+\S*$/, '') + '…'
+  }
+  // Sharing image: the flyer, otherwise the cover photo.
+  const share = flyer ? { src: flyer.src, alt: flyer.alt, size: flyerSize } : cover ? { src: cover.src, alt: cover.alt, size: cover.size } : null
+  const shareAlt = share ? String(doc.sharing?.imageAlt || '').trim() || share.alt : ''
+  const ogImageTags = share
+    ? `\n<meta property="og:image" content="${esc(SITE_URL + share.src)}">` +
+      (share.size ? `\n<meta property="og:image:width" content="${share.size.width}">\n<meta property="og:image:height" content="${share.size.height}">` : '') +
+      `\n<meta property="og:image:alt" content="${esc(shareAlt)}">`
     : ''
-  const values = { TITLE: esc(doc.title), DESCRIPTION: esc(desc), URL: esc(url), ID: esc(doc.slug), IMAGE_TAGS: imageTags, TWITTER_CARD: cover ? 'summary_large_image' : 'summary' }
+  const twitterImageTags = share ? `\n<meta name="twitter:image" content="${esc(SITE_URL + share.src)}">\n<meta name="twitter:image:alt" content="${esc(shareAlt)}">` : ''
+  const values = { TITLE: esc(doc.title), DESCRIPTION: esc(desc), URL: esc(url), ID: esc(doc.slug), OG_IMAGE_TAGS: ogImageTags, TWITTER_IMAGE_TAGS: twitterImageTags, TWITTER_CARD: share ? 'summary_large_image' : 'summary' }
   const page = pageTemplate.replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => (k in values ? values[k] : fail(`Unknown placeholder ${m} in _build/event-page.html`)))
   await save(`events/${doc.slug}/index.html`, page)
 }
@@ -435,7 +527,8 @@ const json = (v) => JSON.stringify(v, null, 2).replace(/</g, '\\u003c')
 let appended = `${contentJs}${contentJs.endsWith('\n') ? '' : '\n'}`
 if (cmsEvents.length) {
   appended += `\n// Events published in the M1U CMS, added by build.mjs.\nwindow.M1U.events = window.M1U.events.concat(${json(cmsEvents)});\n`
-  await save('events/manifest.json', JSON.stringify({ ...handManifest, pages: [...handPages, ...cmsEvents.map((e) => `/events/${e.id}/`)] }, null, 2) + '\n')
+  const cmsPages = report.filter((r) => r.page).map((r) => `/events/${r.slug}/`)
+  await save('events/manifest.json', JSON.stringify({ ...handManifest, pages: [...handPages, ...cmsPages] }, null, 2) + '\n')
 }
 appended += `\n// Our Impact cards published in the M1U CMS, added by build.mjs.\nwindow.M1U.impact = ${json(impactCards)};\n`
 await save('assets/content.js', appended)
@@ -480,4 +573,4 @@ await save(
     2,
   ) + '\n',
 )
-console.log(`Built ${files.length} website file(s) + ${cmsEvents.length} CMS event page(s) with ${photoCount} photo(s), ${impactCards.length} Our Impact card(s) and ${teamReport.length} team member(s) into ${path.relative(ROOT, DIST)}/`)
+console.log(`Built ${files.length} website file(s) + ${cmsEvents.length} CMS event(s) (${report.filter((r) => r.page).length} with their own page) with ${photoCount} photo(s), ${impactCards.length} Our Impact card(s) and ${teamReport.length} team member(s) into ${path.relative(ROOT, DIST)}/`)
